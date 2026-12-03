@@ -1,0 +1,6 @@
+{
+  "name": "Just Us",
+  "description": "Private shared lists and reminders designed for two partners.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

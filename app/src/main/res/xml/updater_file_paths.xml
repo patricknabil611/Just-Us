@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Strictly confines FileProvider sharing to downloaded APK updates only -->
+    <cache-path
+        name="app_updates"
+        path="app_updates/" />
+</paths>

@@ -1,0 +1,393 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile of a signed-in Just Us user stored under /users/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "firstName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "photoUrl": { "type": "string", "format": "uri" },
+        "userColorId": {
+          "type": "string",
+          "enum": [
+            "COBALT", "ROSE", "CORAL", "AMBER", "EMERALD", "TEAL",
+            "SKY", "VIOLET", "BERRY", "TERRACOTTA", "SAGE", "SLATE"
+          ]
+        },
+        "onboardingCompleted": { "type": "boolean" },
+        "coupleId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "displayName", "firstName", "email",
+        "userColorId", "onboardingCompleted", "createdAt", "updatedAt"
+      ]
+    },
+    "UserDeviceToken": {
+      "title": "UserDeviceToken",
+      "description": "FCM push notification registration token stored under /users/{uid}/devices/{deviceId}.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string" },
+        "platform": { "type": "string", "enum": ["android"] },
+        "timezoneId": { "type": "string" },
+        "utcOffsetMinutes": { "type": "integer" },
+        "appVersion": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "platform", "updatedAt"]
+    },
+    "UserNotificationPrefs": {
+      "title": "UserNotificationPrefs",
+      "description": "Per-user notification preferences stored under /users/{uid}/prefs/notifications.",
+      "type": "object",
+      "properties": {
+        "soundEnabled": { "type": "boolean" },
+        "vibrationEnabled": { "type": "boolean" },
+        "quietHoursEnabled": { "type": "boolean" },
+        "quietHoursStartMinutes": { "type": "integer" },
+        "quietHoursEndMinutes": { "type": "integer" },
+        "allowUrgentInQuietHours": { "type": "boolean" },
+        "defaultSnoozeMinutes": { "type": "integer" },
+        "defaultReminderOffsetMinutes": { "type": "integer" },
+        "timezoneId": { "type": "string" },
+        "hideNotificationContent": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "soundEnabled", "vibrationEnabled", "quietHoursEnabled",
+        "quietHoursStartMinutes", "quietHoursEndMinutes", "allowUrgentInQuietHours",
+        "defaultSnoozeMinutes", "defaultReminderOffsetMinutes", "updatedAt"
+      ]
+    },
+    "PartnerInvite": {
+      "title": "PartnerInvite",
+      "description": "Invitation sent by one partner to another partner's Google email to form a couple.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "fromEmail": { "type": "string", "format": "email" },
+        "fromDisplayName": { "type": "string" },
+        "fromFirstName": { "type": "string" },
+        "fromPhotoUrl": { "type": "string", "format": "uri" },
+        "fromColorId": {
+          "type": "string",
+          "enum": [
+            "COBALT", "ROSE", "CORAL", "AMBER", "EMERALD", "TEAL",
+            "SKY", "VIOLET", "BERRY", "TERRACOTTA", "SAGE", "SLATE"
+          ]
+        },
+        "toEmail": { "type": "string", "format": "email" },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "ACCEPTED", "DECLINED", "CANCELLED"]
+        },
+        "coupleId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fromUid", "fromEmail", "fromDisplayName", "fromFirstName",
+        "fromColorId", "toEmail", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "Couple": {
+      "title": "Couple",
+      "description": "Linked pair of exactly two partners created upon invite acceptance.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "partnerAUid": { "type": "string" },
+        "partnerBUid": { "type": "string" },
+        "partnerAFirstName": { "type": "string" },
+        "partnerADisplayName": { "type": "string" },
+        "partnerAEmail": { "type": "string", "format": "email" },
+        "partnerAPhotoUrl": { "type": "string", "format": "uri" },
+        "partnerAColorId": {
+          "type": "string",
+          "enum": [
+            "COBALT", "ROSE", "CORAL", "AMBER", "EMERALD", "TEAL",
+            "SKY", "VIOLET", "BERRY", "TERRACOTTA", "SAGE", "SLATE"
+          ]
+        },
+        "partnerBFirstName": { "type": "string" },
+        "partnerBDisplayName": { "type": "string" },
+        "partnerBEmail": { "type": "string", "format": "email" },
+        "partnerBPhotoUrl": { "type": "string", "format": "uri" },
+        "partnerBColorId": {
+          "type": "string",
+          "enum": [
+            "COBALT", "ROSE", "CORAL", "AMBER", "EMERALD", "TEAL",
+            "SKY", "VIOLET", "BERRY", "TERRACOTTA", "SAGE", "SLATE"
+          ]
+        },
+        "inviteId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "memberUids", "partnerAUid", "partnerBUid",
+        "partnerAFirstName", "partnerADisplayName", "partnerAEmail", "partnerAColorId",
+        "partnerBFirstName", "partnerBDisplayName", "partnerBEmail", "partnerBColorId",
+        "inviteId", "createdAt", "updatedAt"
+      ]
+    },
+    "ListCategory": {
+      "title": "ListCategory",
+      "description": "Category for organizing lists (stored under /couples/{coupleId}/categories or /users/{userId}/categories before pairing).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "emoji": { "type": "string" },
+        "color": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "emoji", "color", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "SharedList": {
+      "title": "SharedList",
+      "description": "Shared or private list stored under /lists/{listId}. Extra collaborators can only join with two-partner approval.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "icon": { "type": "string" },
+        "colorHex": { "type": "string" },
+        "category": { "type": "string" },
+        "isPrivate": { "type": "boolean" },
+        "ownerUid": { "type": "string" },
+        "coupleId": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "extraMemberUids": { "type": "array" },
+        "extraMemberProfiles": { "type": "object" },
+        "lastJoinedApprovalId": { "type": "string" },
+        "notifyOnActivity": { "type": "boolean" },
+        "activityNotifyUids": { "type": "array" },
+        "archived": { "type": "boolean" },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "icon", "colorHex", "category", "isPrivate",
+        "ownerUid", "memberUids", "archived", "pinned", "createdAt", "updatedAt"
+      ]
+    },
+    "ListItem": {
+      "title": "ListItem",
+      "description": "Item inside /lists/{listId}/items/{itemId}, inheriting access from its parent list.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "notes": { "type": "string" },
+        "isDone": { "type": "boolean" },
+        "doneByUid": { "type": "string" },
+        "doneAt": { "type": "string", "format": "date-time" },
+        "dueDate": { "type": "string", "format": "date-time" },
+        "hasDueTime": { "type": "boolean" },
+        "createdByUid": { "type": "string" },
+        "assignedToUids": { "type": "array" },
+        "priority": { "type": "string", "enum": ["none", "low", "med", "high"] },
+        "notifyOnActivity": { "type": "boolean" },
+        "activityNotifyUids": { "type": "array" },
+        "reminderCount": { "type": "integer" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "notes", "isDone", "hasDueTime", "createdByUid",
+        "assignedToUids", "priority", "sortOrder", "createdAt", "updatedAt"
+      ]
+    },
+    "ItemReminder": {
+      "title": "ItemReminder",
+      "description": "Scheduled reminder stored under /lists/{listId}/items/{itemId}/reminders/{reminderId}.",
+      "type": "object",
+      "properties": {
+        "remindAt": { "type": "string", "format": "date-time" },
+        "repeat": { "type": "string", "enum": ["none", "daily", "weekly", "monthly", "yearly", "custom"] },
+        "customIntervalDays": { "type": "integer" },
+        "repeatUntil": { "type": "string", "format": "date-time" },
+        "notifyUids": { "type": "array" },
+        "message": { "type": "string" },
+        "channel": { "type": "string", "enum": ["normal", "urgent"] },
+        "snoozeMinutes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "fired", "done"] },
+        "createdByUid": { "type": "string" },
+        "listId": { "type": "string" },
+        "itemId": { "type": "string" },
+        "itemTitle": { "type": "string" },
+        "listTitle": { "type": "string" },
+        "listIcon": { "type": "string" },
+        "listColorHex": { "type": "string" },
+        "deliveredToUids": { "type": "array" },
+        "deliveredAtByUid": { "type": "object" },
+        "seenByUids": { "type": "array" },
+        "seenAtByUid": { "type": "object" },
+        "lastFiredAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "remindAt", "repeat", "notifyUids", "message", "channel", "snoozeMinutes",
+        "status", "createdByUid", "listId", "itemId", "itemTitle", "listTitle",
+        "listIcon", "listColorHex", "createdAt", "updatedAt"
+      ]
+    },
+    "CollaboratorApproval": {
+      "title": "CollaboratorApproval",
+      "description": "Two-sided partner approval request to add an extra collaborator to a shared list (partner-initiated addMember or link-recipient accessRequest).",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["addMember", "accessRequest"] },
+        "listId": { "type": "string" },
+        "coupleId": { "type": "string" },
+        "partnerUids": { "type": "array" },
+        "listTitle": { "type": "string" },
+        "listIcon": { "type": "string" },
+        "listColorHex": { "type": "string" },
+        "targetEmail": { "type": "string", "format": "email" },
+        "requestedByUid": { "type": "string" },
+        "requestedByName": { "type": "string" },
+        "requestedByEmail": { "type": "string", "format": "email" },
+        "status": {
+          "type": "string",
+          "enum": ["awaiting_partners", "pending", "approved", "rejected", "accepted", "declined", "cancelled"]
+        },
+        "firstApprovedByUid": { "type": "string" },
+        "firstApprovedByName": { "type": "string" },
+        "approvedByUid": { "type": "string" },
+        "approvedByName": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "targetDisplayName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "type", "listId", "coupleId", "partnerUids", "listTitle", "listIcon",
+        "listColorHex", "targetEmail", "requestedByUid", "requestedByName",
+        "requestedByEmail", "status", "approvedByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "ShareLinkMetadata": {
+      "title": "ShareLinkMetadata",
+      "description": "Minimal non-sensitive metadata for shareable (non-private) lists so unauthorized deep-link visitors see only the owner's first name and can request access without ever reading list contents.",
+      "type": "object",
+      "properties": {
+        "listId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "ownerFirstName": { "type": "string" },
+        "coupleId": { "type": "string" },
+        "partnerUids": { "type": "array" },
+        "listTitle": { "type": "string" },
+        "listIcon": { "type": "string" },
+        "listColorHex": { "type": "string" },
+        "shareable": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "listId", "ownerUid", "ownerFirstName", "listTitle",
+        "listIcon", "listColorHex", "shareable", "updatedAt"
+      ]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Notification record for collaborator approval requests, decisions, invitations, and removals.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "approval_requested",
+            "approval_approved",
+            "approval_rejected",
+            "collaborator_invited",
+            "member_removed",
+            "item_added",
+            "item_edited",
+            "item_completed",
+            "item_reassigned"
+          ]
+        },
+        "coupleId": { "type": "string" },
+        "listId": { "type": "string" },
+        "listTitle": { "type": "string" },
+        "itemId": { "type": "string" },
+        "itemTitle": { "type": "string" },
+        "approvalId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "recipientUid": { "type": "string" },
+        "recipientEmail": { "type": "string", "format": "email" },
+        "targetEmail": { "type": "string", "format": "email" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "type", "coupleId", "listId", "listTitle",
+        "actorUid", "actorName", "read", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles readable and writable exclusively by their owner."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/UserDeviceToken" },
+      "description": "Owner-only FCM device registration tokens for push notifications."
+    },
+    "/users/{userId}/prefs/{prefId}": {
+      "schema": { "$ref": "#/entities/UserNotificationPrefs" },
+      "description": "Owner-only per-user notification preferences (sound, vibration, quiet hours, default snooze, default reminder offset)."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ListCategory" },
+      "description": "Personal list categories used prior to partner pairing; strictly owner-only."
+    },
+    "/partnerInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/PartnerInvite" },
+      "description": "Partner pairing invitations visible only to the sender and verified recipient email."
+    },
+    "/couples/{coupleId}": {
+      "schema": { "$ref": "#/entities/Couple" },
+      "description": "Paired two-partner couple links readable and updatable exclusively by its two members."
+    },
+    "/couples/{coupleId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ListCategory" },
+      "description": "Shared categories for a paired couple, readable and writable exclusively by the two couple members."
+    },
+    "/lists/{listId}": {
+      "schema": { "$ref": "#/entities/SharedList" },
+      "description": "Shared lists readable by memberUids (partners + approved extra collaborators); settings/delete/member removal restricted to partners; private lists strictly owner-only."
+    },
+    "/lists/{listId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/ListItem" },
+      "description": "Checklist items readable/writable by all members of the parent list (partners + extra collaborators)."
+    },
+    "/lists/{listId}/items/{itemId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/ItemReminder" },
+      "description": "Scheduled reminders for checklist items, readable and writable by members of the parent list."
+    },
+    "/approvals/{approvalId}": {
+      "schema": { "$ref": "#/entities/CollaboratorApproval" },
+      "description": "Two-sided partner approval requests for adding extra collaborators to shared lists."
+    },
+    "/shareLinks/{listId}": {
+      "schema": { "$ref": "#/entities/ShareLinkMetadata" },
+      "description": "Minimal share-link metadata for non-private lists (single-doc get only, no listing, zero list content)."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Realtime + FCM notification inbox scoped strictly to each recipient."
+    }
+  }
+}

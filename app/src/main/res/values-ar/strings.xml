@@ -1,0 +1,814 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Just Us</string>
+    <string name="app_tagline">قوائم خاصة مشتركة لشريكين</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_reminders">التذكيرات</string>
+    <string name="nav_settings">الإعدادات</string>
+
+    <!-- Time-based Greetings (Home LargeTopAppBar) -->
+    <string name="greeting_morning">صباح الخير، %1$s</string>
+    <string name="greeting_afternoon">مساء الخير، %1$s</string>
+    <string name="greeting_evening">مساء النور، %1$s</string>
+    <string name="greeting_night">ليلة سعيدة، %1$s</string>
+    <string name="greeting_fallback_name">صديقي</string>
+
+    <!-- Auth Screen -->
+    <string name="auth_headline">مساحة هادئة لكما أنتما الاثنان فقط</string>
+    <string name="auth_subtitle">قوائم مشتركة وملاحظات خاصة وتذكيرات لطيفة تبقى متزامنة دائماً.</string>
+    <string name="auth_continue_with_google">المتابعة باستخدام Google</string>
+    <string name="auth_signing_in">جارٍ تسجيل الدخول…</string>
+    <string name="auth_privacy_note">خصوصية افتراضياً. لا يرى مساحتكما المشتركة سواكما.</string>
+    <string name="auth_error_generic">تعذّر تسجيل الدخول الآن. يرجى المحاولة مجدداً.</string>
+    <string name="auth_error_config_missing">إعدادات تسجيل الدخول بحساب Google غير مكتملة. يرجى التحقق من إعداد Firebase.</string>
+    <string name="auth_error_unexpected_credential">استجابة غير متوقعة لتسجيل الدخول. يرجى المحاولة مجدداً.</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_skip">تخطّي</string>
+    <string name="onboarding_next">التالي</string>
+    <string name="onboarding_back">رجوع</string>
+    <string name="onboarding_get_started">ابدأ استخدام Just Us</string>
+    <string name="onboarding_page1_title">قوائم مشتركة متزامنة فوراً</string>
+    <string name="onboarding_page1_body">المشتريات وخطط عطلة نهاية الأسبوع والمهام اليومية تتحدث لحظياً لكلا الشريكين حتى مع العمل دون اتصال.</string>
+    <string name="onboarding_page2_title">احتفظ بقوائمك الخاصة</string>
+    <string name="onboarding_page2_body">تخطط لمفاجأة أو قائمة شخصية؟ علّم أي قائمة بأنها خاصة عند إنشائها وشاركها متى شئت.</string>
+    <string name="onboarding_page3_title">تذكيرات لكلا الشريكين</string>
+    <string name="onboarding_page3_body">أضف تواريخ وتذكيرات دقيقة لكل عنصر حتى لا يفوتكما أي موعد مهم.</string>
+    <string name="onboarding_color_title">اختر لونك المميّز</string>
+    <string name="onboarding_color_subtitle">يظهر لونك على وسومك وصورتك في كل مكان — ويبقى ثابتاً لك حتى لو تغيّرت خلفية الهاتف.</string>
+    <string name="onboarding_color_preview_label">هكذا سيظهر وسمك</string>
+    <string name="onboarding_saving">جارٍ تجهيز مساحتك…</string>
+
+    <!-- Home Screen -->
+    <string name="home_title">Just Us</string>
+    <string name="home_empty_title">جاهز لقائمتك الأولى</string>
+    <string name="home_empty_subtitle">ابدأ قائمة مشتريات مشتركة أو خطة سفر أو قائمة مفاجأة خاصة — كل شيء يتزامن فوراً.</string>
+    <string name="home_empty_cta">أنشئ قائمتك الأولى</string>
+    <string name="home_paired_with">مرتبط مع %1$s</string>
+    <string name="home_personal_mode_badge">القوائم الشخصية جاهزة · يمكنك الربط في أي وقت</string>
+    <string name="home_fab_new_list">قائمة جديدة</string>
+    <string name="home_section_pinned">مثبّتة</string>
+    <string name="home_section_lists">قوائمك</string>
+    <string name="home_section_archived">المؤرشفة</string>
+    <string name="home_filter_all">الكل</string>
+    <string name="home_filter_shared">مشتركة</string>
+    <string name="home_filter_private">خاصة</string>
+    <string name="home_filter_archived">المؤرشفة (%1$d)</string>
+    <string name="home_manage_categories">التصنيفات</string>
+    <string name="home_empty_filter_title">لا توجد قوائم هنا</string>
+    <string name="home_empty_filter_subtitle">جرّب تصفية أخرى أو أنشئ قائمة جديدة في هذا التصنيف.</string>
+
+    <!-- Lists CRUD & Editor -->
+    <string name="list_create_title">قائمة جديدة</string>
+    <string name="list_edit_title">إعدادات القائمة</string>
+    <string name="list_title_label">عنوان القائمة</string>
+    <string name="list_title_placeholder">مثال: مشتريات عطلة الأسبوع</string>
+    <string name="list_title_error_empty">يرجى إدخال عنوان للقائمة.</string>
+    <string name="list_emoji_label">الأيقونة</string>
+    <string name="list_emoji_custom_label">رمز تعبيري مخصّص</string>
+    <string name="list_color_label">لون القائمة</string>
+    <string name="list_color_custom">مخصّص</string>
+    <string name="list_color_hue">درجة اللون</string>
+    <string name="list_color_saturation">التشبّع</string>
+    <string name="list_color_lightness">الإضاءة</string>
+    <string name="list_color_hex_label">رمز اللون Hex</string>
+    <string name="list_category_label">التصنيف</string>
+    <string name="list_private_title">قائمة خاصة</string>
+    <string name="list_private_helper">أنت فقط يمكنك رؤية هذه القائمة</string>
+    <string name="list_shared_helper">مشتركة مع شريكك لحظياً</string>
+    <string name="list_private_badge">خاصة</string>
+    <string name="list_shared_badge">مشتركة</string>
+    <string name="list_private_owner_only_note">يمكن لمنشئ القائمة فقط تغيير إعداد الخصوصية.</string>
+    <string name="list_make_shared_dialog_title">مشاركة هذه القائمة؟</string>
+    <string name="list_make_shared_dialog_body">سيتمكن شريكك الآن من رؤية هذه القائمة</string>
+    <string name="list_make_shared_confirm">مشاركة القائمة</string>
+    <string name="list_make_private_dialog_title">جعل القائمة خاصة؟</string>
+    <string name="list_make_private_dialog_body">ستختفي هذه القائمة عن شريكك وتصبح مرئية لك وحدك.</string>
+    <string name="list_make_private_confirm">جعلها خاصة</string>
+    <string name="list_save_button">حفظ التغييرات</string>
+    <string name="list_create_button">إنشاء القائمة</string>
+    <string name="list_saving">جارٍ الحفظ…</string>
+
+    <!-- List Actions & Dialogs -->
+    <string name="list_action_edit">إعدادات القائمة</string>
+    <string name="list_action_pin">تثبيت في الأعلى</string>
+    <string name="list_action_unpin">إلغاء التثبيت</string>
+    <string name="list_action_duplicate">تكرار</string>
+    <string name="list_action_archive">أرشفة</string>
+    <string name="list_action_unarchive">استعادة من الأرشيف</string>
+    <string name="list_action_delete">حذف القائمة</string>
+    <string name="list_delete_dialog_title">حذف "%1$s"؟</string>
+    <string name="list_delete_dialog_body">سيؤدي ذلك إلى حذف القائمة وجميع عناصرها نهائياً.</string>
+    <string name="list_delete_confirm">حذف</string>
+    <string name="list_duplicate_suffix"> (نسخة)</string>
+    <string name="list_created_snackbar">تم إنشاء القائمة</string>
+    <string name="list_updated_snackbar">تم تحديث القائمة</string>
+    <string name="list_duplicated_snackbar">تم تكرار القائمة</string>
+    <string name="list_archived_snackbar">تمت أرشفة القائمة</string>
+    <string name="list_unarchived_snackbar">تمت استعادة القائمة</string>
+    <string name="list_deleted_snackbar">تم حذف القائمة</string>
+
+    <!-- List Detail & Items -->
+    <string name="list_detail_quick_add_placeholder">أضف عنصراً…</string>
+    <string name="list_detail_empty_title">لا توجد عناصر بعد</string>
+    <string name="list_detail_empty_subtitle">أضف أول عنصر من الأسفل، أو اضغط على أي عنصر لتحديد موعد أو ملاحظات أو أولوية أو الشريك المعني.</string>
+    <string name="list_detail_done_section">مكتملة (%1$d)</string>
+    <string name="list_detail_not_found_title">القائمة غير متوفرة</string>
+    <string name="list_detail_not_found_subtitle">ربما تم حذف هذه القائمة أو تحويلها إلى خاصة من قِبل منشئها.</string>
+    <string name="list_detail_go_back">العودة للقوائم</string>
+    <string name="item_deleted_snackbar">تم حذف العنصر</string>
+    <string name="item_undo_action">تراجع</string>
+    <string name="item_restored_snackbar">تمت استعادة العنصر</string>
+    <string name="item_marked_done_snackbar">تمت الإشارة كمكتمل</string>
+    <string name="item_marked_undone_snackbar">تمت الإعادة للقائمة النشطة</string>
+
+    <!-- Item Editor -->
+    <string name="item_editor_title">تعديل العنصر</string>
+    <string name="item_title_label">العنوان</string>
+    <string name="item_title_placeholder">ما الذي يجب إنجازه؟</string>
+    <string name="item_title_error_empty">لا يمكن أن يكون عنوان العنصر فارغاً.</string>
+    <string name="item_notes_label">ملاحظات</string>
+    <string name="item_notes_placeholder">أضف تفاصيل أو روابط أو كميات…</string>
+    <string name="item_due_date_label">التاريخ والوقت</string>
+    <string name="item_due_today">اليوم</string>
+    <string name="item_due_tomorrow">غداً</string>
+    <string name="item_due_pick_date">اختر تاريخاً</string>
+    <string name="item_due_add_time">إضافة وقت</string>
+    <string name="item_due_change_time">تغيير الوقت</string>
+    <string name="item_due_clear">مسح</string>
+    <string name="item_due_clear_time">إزالة الوقت</string>
+    <string name="item_assignee_label">مخصّص لـ</string>
+    <string name="item_assignee_me">أنا</string>
+    <string name="item_assignee_partner">%1$s</string>
+    <string name="item_assignee_both">كلانا</string>
+    <string name="item_priority_label">الأولوية</string>
+    <string name="item_priority_none">بلا</string>
+    <string name="item_priority_low">منخفضة</string>
+    <string name="item_priority_med">متوسطة</string>
+    <string name="item_priority_high">عالية</string>
+    <string name="item_save_button">حفظ العنصر</string>
+    <string name="item_delete_button">حذف العنصر</string>
+    <string name="dialog_ok">حسناً</string>
+
+    <!-- Categories -->
+    <string name="categories_sheet_title">إدارة التصنيفات</string>
+    <string name="categories_sheet_subtitle">نظّم قوائمك بأسماء ورموز وألوان مخصّصة.</string>
+    <string name="categories_add_title">إضافة تصنيف</string>
+    <string name="categories_edit_title">تعديل التصنيف</string>
+    <string name="categories_name_label">اسم التصنيف</string>
+    <string name="categories_name_placeholder">مثال: حيوانات أليفة، لياقة</string>
+    <string name="categories_add_button">إضافة</string>
+    <string name="categories_save_button">حفظ</string>
+    <string name="categories_delete_dialog_title">حذف "%1$s"؟</string>
+    <string name="categories_delete_dialog_body">ستحتفظ القوائم الحالية باسم تصنيفها.</string>
+    <string name="category_default_home">المنزل</string>
+    <string name="category_default_groceries">المشتريات</string>
+    <string name="category_default_travel">السفر</string>
+    <string name="category_default_dates">المواعيد</string>
+    <string name="category_default_goals">الأهداف</string>
+    <string name="category_default_money">المالية</string>
+    <string name="category_default_gifts">الهدايا</string>
+    <string name="category_default_other">أخرى</string>
+
+    <!-- Partner Pairing -->
+    <string name="invite_card_title">ادعُ شريكك</string>
+    <string name="invite_card_subtitle">أرسل دعوة سريعة عبر بريد Google الإلكتروني لبدء مشاركة القوائم معاً، ويمكنك استخدام القوائم الشخصية حتى ذلك الحين.</string>
+    <string name="invite_card_action">إرسال دعوة</string>
+
+    <string name="invite_sheet_title">دعوة شريكك</string>
+    <string name="invite_sheet_subtitle">أدخل بريد Google الذي يستخدمه شريكك لتسجيل الدخول في Just Us.</string>
+    <string name="invite_email_label">بريد شريكك على Google</string>
+    <string name="invite_email_placeholder">partner@gmail.com</string>
+    <string name="invite_send_button">إرسال دعوة الشريك</string>
+    <string name="invite_sending">جارٍ الإرسال…</string>
+    <string name="invite_error_invalid_email">يرجى إدخال بريد إلكتروني صحيح.</string>
+    <string name="invite_error_self_email">لا يمكنك دعوة بريدك الإلكتروني الخاص.</string>
+    <string name="invite_error_send_failed">تعذّر إرسال الدعوة. تحقق من الاتصال وحاول مجدداً.</string>
+    <string name="invite_sent_snackbar">تم إرسال الدعوة إلى %1$s</string>
+
+    <string name="invite_outgoing_title">دعوة بانتظار %1$s</string>
+    <string name="invite_outgoing_subtitle">سيظهر طلبك لديه فور تسجيل الدخول بهذا الحساب.</string>
+    <string name="invite_cancel_action">إلغاء الدعوة</string>
+    <string name="invite_cancelled_snackbar">تم إلغاء دعوة الشريك</string>
+
+    <string name="invite_incoming_title">دعاك %1$s للارتباط</string>
+    <string name="invite_incoming_subtitle">اقبل الدعوة لربط حسابيكما كشريكين على Just Us (%1$s).</string>
+    <string name="invite_accept_action">قبول</string>
+    <string name="invite_decline_action">رفض</string>
+    <string name="invite_accepted_snackbar">تم الربط مع %1$s بنجاح!</string>
+    <string name="invite_declined_snackbar">تم رفض الدعوة</string>
+    <string name="invite_action_failed">تعذّر تحديث الدعوة الآن. يرجى المحاولة مجدداً.</string>
+
+    <!-- Reminders screen -->
+    <string name="reminders_title">التذكيرات</string>
+
+    <!-- Settings screen -->
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_section_account">الحساب والشريك</string>
+    <string name="settings_paired_status">مرتبط مع %1$s</string>
+    <string name="settings_unpaired_status">غير مرتبط بعد</string>
+    <string name="settings_sign_out">تسجيل الخروج</string>
+    <string name="settings_sign_out_dialog_title">تسجيل الخروج من Just Us؟</string>
+    <string name="settings_sign_out_dialog_body">يمكنك العودة وتسجيل الدخول بحساب Google في أي وقت؛ سيبقى ملفك وارتباطك محفوظين بأمان.</string>
+    <string name="settings_cancel">إلغاء</string>
+
+    <string name="settings_section_appearance">المظهر</string>
+    <string name="settings_dynamic_color_title">الألوان الديناميكية</string>
+    <string name="settings_dynamic_color_subtitle">مطابقة الألوان مع خلفية الهاتف على أندرويد 12 فأحدث</string>
+    <string name="settings_dynamic_color_unavailable">يتطلب أندرويد 12 أو أحدث؛ يتم استخدام ألوان Just Us</string>
+    <string name="settings_theme_mode_title">السمة</string>
+    <string name="settings_theme_system">النظام</string>
+    <string name="settings_theme_light">فاتح</string>
+    <string name="settings_theme_dark">داكن</string>
+
+    <string name="settings_section_reading">الخط واللغة</string>
+    <string name="settings_text_size_title">حجم النص</string>
+    <string name="settings_text_size_small">صغير</string>
+    <string name="settings_text_size_medium">متوسط</string>
+    <string name="settings_text_size_large">كبير</string>
+    <string name="settings_text_size_extra_large">كبير جداً</string>
+    <string name="settings_text_size_preview">معاً، تبقى كل قائمة صغيرة متزامنة دائماً.</string>
+
+    <string name="settings_language_title">اللغة</string>
+    <string name="settings_language_system">النظام</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_arabic">العربية</string>
+
+    <string name="settings_section_partner_palette">لونك الخاص</string>
+    <string name="settings_partner_palette_subtitle">اختر لون وسمك الثابت من ١٢ لوناً متناغماً؛ مستقل عن الألوان الديناميكية للخلفية.</string>
+    <string name="settings_color_updated_snackbar">تم تحديث لونك الخاص</string>
+
+    <!-- Display & System -->
+    <string name="settings_section_display">الشاشة والحركة</string>
+    <string name="settings_refresh_rate_title">معدل التحديث</string>
+    <string name="settings_refresh_rate_value">%1$d هرتز نشط</string>
+    <string name="settings_motion_title">الحركة</string>
+    <string name="settings_motion_standard">حركات ماتيريال مفعّلة</string>
+    <string name="settings_motion_reduced">تقليل الحركة (إعداد النظام)</string>
+
+    <!-- Common States -->
+    <string name="state_loading">جارٍ التحميل…</string>
+    <string name="state_error_title">حدث خطأ ما</string>
+    <string name="state_error_retry">حاول مجدداً</string>
+
+    <!-- Accessibility -->
+    <string name="cd_app_emblem">شعار Just Us</string>
+    <string name="cd_user_avatar">الصورة الرمزية لـ %1$s</string>
+    <string name="cd_partner_color_swatch">لون الشريك %1$s</string>
+    <string name="cd_selected_color">اللون المختار %1$s</string>
+    <string name="cd_back">رجوع</string>
+    <string name="cd_more_options">خيارات إضافية</string>
+    <string name="cd_list_settings">إعدادات القائمة</string>
+    <string name="cd_quick_add_item">إضافة عنصر</string>
+    <string name="cd_drag_to_reorder">اسحب لإعادة الترتيب</string>
+    <string name="cd_toggle_done_section">إظهار أو إخفاء العناصر المكتملة</string>
+    <string name="cd_item_checkbox">تحديد العنصر كمكتمل</string>
+    <string name="cd_empty_lists_art">رسم توضيحي للقوائم الفارغة</string>
+    <string name="cd_empty_items_art">رسم توضيحي لعناصر القائمة الفارغة</string>
+    <string name="cd_list_color_swatch">لون القائمة %1$s</string>
+    <string name="partner_color_cobalt">كوبالت</string>
+    <string name="partner_color_rose">وردي</string>
+    <string name="partner_color_coral">مرجاني</string>
+    <string name="partner_color_amber">كهرماني</string>
+    <string name="partner_color_emerald">زمردي</string>
+    <string name="partner_color_teal">فيروزي</string>
+    <string name="partner_color_sky">سماوي</string>
+    <string name="partner_color_violet">بنفسجي</string>
+    <string name="partner_color_berry">توتي</string>
+    <string name="partner_color_terracotta">تيراكوتا</string>
+    <string name="partner_color_sage">مريمية</string>
+    <string name="partner_color_slate">رمادي مزرق</string>
+
+    <!-- Phase 3: Home View Modes & Settings -->
+    <string name="home_view_list">قائمة</string>
+    <string name="home_view_grid">شبكة</string>
+    <string name="home_view_keep">بطاقات</string>
+    <string name="home_view_timeline">الجدول</string>
+    <string name="settings_default_home_view_title">العرض الافتراضي للرئيسية</string>
+    <string name="settings_default_home_view_subtitle">اختر التخطيط الذي يُفتح أولاً في الشاشة الرئيسية</string>
+    <string name="settings_remember_last_view_title">تذكّر آخر عرض</string>
+    <string name="settings_remember_last_view_subtitle">افتح آخر طريقة عرض استخدمتها بدلاً من الافتراضية</string>
+
+    <!-- Phase 3: Search, Sort & Extra Filters -->
+    <string name="home_search_placeholder">ابحث في القوائم والعناصر والملاحظات…</string>
+    <string name="home_search_empty_title">لا توجد نتائج مطابقة</string>
+    <string name="home_search_empty_subtitle">جرّب كلمة أخرى للبحث في عناوين القوائم أو العناصر أو الملاحظات.</string>
+    <string name="home_search_section_lists">القوائم</string>
+    <string name="home_search_section_items">العناصر والملاحظات</string>
+    <string name="home_search_apply_filter">تصفية الرئيسية بـ "%1$s"</string>
+    <string name="home_sort_title">ترتيب حسب</string>
+    <string name="home_sort_recent">الأحدث تحديثاً</string>
+    <string name="home_sort_name">الاسم</string>
+    <string name="home_sort_due_date">تاريخ الاستحقاق</string>
+    <string name="home_sort_color">اللون</string>
+    <string name="home_filter_private_only">الخاصة فقط</string>
+    <string name="home_filter_shared_only">المشتركة فقط</string>
+    <string name="home_filter_assigned_me">مخصّص لي</string>
+    <string name="home_filter_assigned_partner">مخصّص للشريك</string>
+    <string name="home_filter_assigned_partner_named">مخصّص لـ %1$s</string>
+    <string name="home_clear_filters">مسح الفلاتر</string>
+
+    <!-- Phase 3: Progress, Keep & Timeline -->
+    <string name="home_progress_count">%1$d/%2$d</string>
+    <string name="home_keep_more_items">+%1$d إضافية</string>
+    <string name="home_keep_empty_preview">لا توجد عناصر بعد</string>
+    <string name="timeline_bucket_overdue">متأخرة</string>
+    <string name="timeline_bucket_today">اليوم</string>
+    <string name="timeline_bucket_tomorrow">غداً</string>
+    <string name="timeline_bucket_this_week">هذا الأسبوع</string>
+    <string name="timeline_bucket_later">لاحقاً</string>
+    <string name="timeline_bucket_no_date">بدون تاريخ</string>
+    <string name="timeline_empty_title">لا توجد مهام مجدولة هنا</string>
+    <string name="timeline_empty_subtitle">أضف عناصر بتواريخ في أي قائمة وستترتب هنا بوضوح في الجدول الزمني.</string>
+
+    <!-- Phase 3: Contextual Multi-Select & Bulk Actions -->
+    <string name="selection_count">تم تحديد %1$d</string>
+    <string name="selection_select_all">تحديد الكل</string>
+    <string name="selection_action_archive">أرشفة</string>
+    <string name="selection_action_category">تغيير التصنيف</string>
+    <string name="selection_action_delete">حذف</string>
+    <string name="bulk_category_dialog_title">تغيير تصنيف %1$d قوائم</string>
+    <string name="bulk_delete_dialog_title">حذف %1$d قوائم محددة؟</string>
+    <string name="bulk_delete_dialog_body">سيؤدي ذلك إلى حذف القوائم المحددة وجميع عناصرها نهائياً.</string>
+    <string name="bulk_archived_snackbar">تمت أرشفة القوائم المحددة</string>
+    <string name="bulk_category_updated_snackbar">تم تحديث التصنيف للقوائم المحددة</string>
+    <string name="bulk_deleted_snackbar">تم حذف القوائم المحددة</string>
+
+    <!-- Phase 3: Accessibility -->
+    <string name="cd_view_mode_list">عرض القائمة</string>
+    <string name="cd_view_mode_grid">عرض الشبكة</string>
+    <string name="cd_view_mode_keep">عرض البطاقات</string>
+    <string name="cd_view_mode_timeline">عرض الجدول الزمني</string>
+    <string name="cd_search">بحث</string>
+    <string name="cd_clear_search">مسح البحث</string>
+    <string name="cd_sort_lists">ترتيب القوائم</string>
+    <string name="cd_close_selection">إنهاء التحديد</string>
+    <string name="cd_private_list">قائمة خاصة</string>
+    <string name="cd_pinned_list">قائمة مثبّتة</string>
+
+    <!-- Phase 4: People & Extra Collaborators -->
+    <string name="list_people_section_title">الأشخاص</string>
+    <string name="list_people_role_partner">شريك</string>
+    <string name="list_people_role_owner">المالك</string>
+    <string name="list_people_role_collaborator">متعاون</string>
+    <string name="list_people_add_person">إضافة شخص</string>
+    <string name="list_people_private_disabled_hint">لا يمكن إضافة أشخاص إضافيين إلى القوائم الخاصة. أوقف خيار "خاصة" لمشاركتها مع شريكك أولاً.</string>
+    <string name="list_people_unpaired_disabled_hint">اربط حسابك بشريكك أولاً — تتطلب إضافة متعاونين موافقة كلا الشريكين.</string>
+    <string name="list_people_two_sided_note">إضافة شخص إضافي ترسل طلباً إلى شريكك. لن تُرسل الدعوة إلا بعد موافقتكما معاً.</string>
+    <string name="list_people_pending_requests_header">بانتظار موافقة الشريك</string>
+    <string name="list_people_pending_single">طلب واحد معلّق</string>
+    <string name="list_people_pending_plural">%1$d طلبات معلّقة</string>
+    <string name="list_people_extra_members_header">متعاونون إضافيون</string>
+    <string name="list_people_remove_button">إزالة</string>
+    <string name="list_people_remove_dialog_title">إزالة %1$s؟</string>
+    <string name="list_people_remove_dialog_body">سيفقد الوصول إلى "%1$s" فوراً وسيتلقى إشعاراً. لا حاجة لموافقة لإزالة متعاون إضافي.</string>
+    <string name="list_people_removed_snackbar">تمت إزالة %1$s من هذه القائمة</string>
+    <string name="list_people_add_dialog_title">إضافة شخص إلى هذه القائمة</string>
+    <string name="list_people_add_dialog_body">أدخل بريد Google الإلكتروني الخاص به. سيحتاج شريكك للموافقة قبل إرسال الدعوة.</string>
+    <string name="list_people_email_label">بريد Google الإلكتروني</string>
+    <string name="list_people_email_placeholder">friend@gmail.com</string>
+    <string name="list_people_send_request">إرسال للموافقة</string>
+    <string name="list_people_request_sent_snackbar">تم إرسال الطلب إلى شريكك للموافقة</string>
+    <string name="list_people_error_invalid_email">أدخل عنوان بريد إلكتروني صحيح.</string>
+    <string name="list_people_error_already_partner">الشريكان موجودان بالفعل في كل قائمة مشتركة.</string>
+    <string name="list_people_error_already_member">هذا الشخص متعاون بالفعل في هذه القائمة.</string>
+    <string name="list_people_error_duplicate_pending">يوجد بالفعل طلب معلّق لهذا البريد في هذه القائمة.</string>
+    <string name="list_collaborator_badge">متعاون</string>
+    <string name="list_collaborator_permissions_hint">يمكنك عرض العناصر وتعديلها، بينما يدير الشريكان إعدادات القائمة والأشخاص.</string>
+    <string name="list_extra_members_count">+%1$d</string>
+
+    <!-- Phase 4: Requests Screen -->
+    <string name="requests_title">الطلبات</string>
+    <string name="requests_section_needs_approval">بانتظار موافقتك</string>
+    <string name="requests_section_invitations">دعوات قوائم لك</string>
+    <string name="requests_section_sent">طلبات أرسلتها</string>
+    <string name="requests_section_notifications">أحدث التحديثات</string>
+    <string name="requests_empty_title">لا توجد طلبات معلّقة</string>
+    <string name="requests_empty_subtitle">ستظهر هنا طلبات إضافة المتعاونين بينك وبين شريكك ودعوات القوائم.</string>
+    <string name="requests_action_approve">موافقة</string>
+    <string name="requests_action_decline">رفض</string>
+    <string name="requests_action_join">انضمام للقائمة</string>
+    <string name="requests_action_cancel">إلغاء</string>
+    <string name="requests_asked_to_add">%1$s يريد إضافة %2$s</string>
+    <string name="requests_invited_you">دعاك %1$s و %2$s للانضمام</string>
+    <string name="requests_invited_you_simple">لديك دعوة للتعاون</string>
+    <string name="requests_sent_for_email">لـ %1$s</string>
+    <string name="requests_status_pending">بانتظار الشريك</string>
+    <string name="requests_status_approved">تمت الموافقة · أُرسلت الدعوة</string>
+    <string name="requests_status_rejected">رفضه الشريك</string>
+    <string name="requests_status_accepted">انضم</string>
+    <string name="requests_status_declined">رُفضت الدعوة</string>
+    <string name="requests_status_cancelled">ملغى</string>
+    <string name="requests_approved_snackbar">تمت الموافقة — أُرسلت الدعوة إلى %1$s</string>
+    <string name="requests_rejected_snackbar">تم رفض الطلب</string>
+    <string name="requests_cancelled_snackbar">تم إلغاء الطلب</string>
+    <string name="requests_joined_snackbar">انضممت إلى "%1$s"</string>
+    <string name="requests_invite_declined_snackbar">تم رفض الدعوة</string>
+
+    <!-- Phase 4: Notifications -->
+    <string name="notif_channel_collaborators_name">طلبات المتعاونين</string>
+    <string name="notif_channel_collaborators_desc">طلبات الموافقة والقرارات ودعوات القوائم وتحديثات العضوية</string>
+    <string name="notif_approval_requested_title">موافقة مطلوبة</string>
+    <string name="notif_approval_requested_body">يريد %1$s إضافة %2$s إلى "%3$s".</string>
+    <string name="notif_approval_approved_title">تمت الموافقة على المتعاون</string>
+    <string name="notif_approval_approved_body">وافق %1$s على إضافة %2$s إلى "%3$s".</string>
+    <string name="notif_approval_rejected_title">تم رفض الطلب</string>
+    <string name="notif_approval_rejected_body">رفض %1$s إضافة %2$s إلى "%3$s".</string>
+    <string name="notif_collaborator_invited_title">دعوة لقائمة</string>
+    <string name="notif_collaborator_invited_body">دعاك %1$s للتعاون في "%2$s". افتح الطلبات للانضمام.</string>
+    <string name="notif_member_removed_title">تحديث صلاحية القائمة</string>
+    <string name="notif_member_removed_body">أزالك %1$s من "%2$s".</string>
+
+    <!-- Phase 4: Accessibility -->
+    <string name="cd_open_requests">فتح طلبات المتعاونين</string>
+    <string name="cd_remove_collaborator">إزالة %1$s</string>
+    <string name="cd_pending_requests_badge">%1$d طلبات معلّقة</string>
+
+    <!-- Phase 5: Notification Channels -->
+    <string name="notif_channel_reminders_name">التذكيرات</string>
+    <string name="notif_channel_reminders_desc">التذكيرات المجدولة لعناصر قوائمك المشتركة والخاصة</string>
+    <string name="notif_channel_urgent_reminders_name">تذكيرات عاجلة</string>
+    <string name="notif_channel_urgent_reminders_desc">تذكيرات عالية الأهمية بنغمة منبّه يمكنها تجاوز ساعات الهدوء إذا سمحت بذلك</string>
+    <string name="notif_channel_activity_name">النشاط</string>
+    <string name="notif_channel_activity_desc">تنبيهات عند إضافة العناصر أو تعديلها أو إكمالها أو إعادة تعيينها</string>
+    <string name="notif_channel_approvals_name">الموافقات</string>
+    <string name="notif_channel_approvals_desc">طلبات موافقة المتعاونين وقرارات الشريك ودعوات القوائم</string>
+
+    <!-- Phase 5: Notification Actions & Activity Messages -->
+    <string name="notif_action_done">تم</string>
+    <string name="notif_action_snooze_10m">غفوة ١٠ د</string>
+    <string name="notif_action_snooze_1h">غفوة ساعة</string>
+    <string name="notif_reminder_default_body">تذكير لعنصر "%1$s"</string>
+    <string name="notif_reminder_urgent_prefix">عاجل · %1$s</string>
+    <string name="notif_item_added_title">عنصر جديد في %1$s</string>
+    <string name="notif_item_added_body">أضاف %1$s "%2$s".</string>
+    <string name="notif_item_edited_title">تحديث عنصر في %1$s</string>
+    <string name="notif_item_edited_body">عدّل %1$s "%2$s".</string>
+    <string name="notif_item_completed_title">اكتمال عنصر في %1$s</string>
+    <string name="notif_item_completed_body">أكمل %1$s "%2$s".</string>
+    <string name="notif_item_reassigned_title">إعادة تعيين في %1$s</string>
+    <string name="notif_item_reassigned_body">حدّث %1$s المكلّفين بعنصر "%2$s".</string>
+
+    <!-- Phase 5: Reminder Repeat & Channel Labels -->
+    <string name="reminder_repeat_none">لا يتكرر</string>
+    <string name="reminder_repeat_daily">يومياً</string>
+    <string name="reminder_repeat_weekly">أسبوعياً</string>
+    <string name="reminder_repeat_monthly">شهرياً</string>
+    <string name="reminder_repeat_yearly">سنوياً</string>
+    <string name="reminder_repeat_custom">فترة مخصصة</string>
+    <string name="reminder_repeat_custom_every_n_days">كل %1$d أيام</string>
+    <string name="reminder_channel_normal">عادي</string>
+    <string name="reminder_channel_urgent">عاجل</string>
+    <string name="reminder_channel_normal_hint">تنبيه تذكير قياسي يحترم ساعات الهدوء</string>
+    <string name="reminder_channel_urgent_hint">نغمة منبّه؛ تتجاوز ساعات الهدوء إذا تم التفعيل في التفضيلات</string>
+
+    <!-- Phase 5: Item & List Activity Notify Section -->
+    <string name="notify_activity_title">إشعار عند النشاط</string>
+    <string name="notify_activity_list_subtitle">تنبيه الأشخاص المحددين عند إضافة عناصر أو تعديلها أو إكمالها أو إعادة تعيينها</string>
+    <string name="notify_activity_item_subtitle">تنبيه الأشخاص المحددين عند تعديل هذا العنصر أو إكماله أو إعادة تعيينه</string>
+    <string name="notify_activity_who_label">إشعار هؤلاء الأشخاص</string>
+    <string name="notify_activity_private_hint">القوائم الخاصة مرئية لك فقط، لذا فإن تنبيهات النشاط متوقفة.</string>
+
+    <!-- Phase 5: Item Editor Reminders Section -->
+    <string name="item_reminders_section">التذكيرات</string>
+    <string name="item_reminders_add">إضافة تذكير</string>
+    <string name="item_reminders_empty">لا توجد تذكيرات بعد — أضف تذكيراً أو أكثر حتى لا ينسى أحدكما.</string>
+    <string name="item_reminders_save_item_first">احفظ هذا العنصر أولاً لإضافة تذكيرات، أو اضغط إضافة تذكير للحفظ والجدولة.</string>
+    <string name="item_reminders_count_badge">%1$d</string>
+
+    <!-- Phase 5: Reminder Editor Sheet -->
+    <string name="reminder_editor_title_new">تذكير جديد</string>
+    <string name="reminder_editor_title_edit">تعديل التذكير</string>
+    <string name="reminder_editor_quick_picks">أوقات سريعة</string>
+    <string name="reminder_quick_at_due">عند الموعد</string>
+    <string name="reminder_quick_10m_before">قبل ١٠ دقائق</string>
+    <string name="reminder_quick_1h_before">قبل ساعة</string>
+    <string name="reminder_quick_1d_before">قبل يوم</string>
+    <string name="reminder_quick_tomorrow_morning">صباح الغد</string>
+    <string name="reminder_editor_date_time">التاريخ والوقت</string>
+    <string name="reminder_editor_pick_date">اختر التاريخ</string>
+    <string name="reminder_editor_pick_time">اختر الوقت</string>
+    <string name="reminder_editor_repeat">التكرار</string>
+    <string name="reminder_editor_custom_days_label">التكرار كل (أيام)</string>
+    <string name="reminder_editor_repeat_until">يتكرر حتى</string>
+    <string name="reminder_editor_repeat_until_forever">بدون تاريخ انتهاء</string>
+    <string name="reminder_editor_clear_repeat_until">مسح تاريخ الانتهاء</string>
+    <string name="reminder_editor_who">من يتلقى التنبيه</string>
+    <string name="reminder_editor_who_both">كلاكما</string>
+    <string name="reminder_editor_priority">نوع التنبيه</string>
+    <string name="reminder_editor_message_label">رسالة مخصصة (اختياري)</string>
+    <string name="reminder_editor_message_placeholder">لا تنسَ الحليب!</string>
+    <string name="reminder_editor_snooze_label">الغفوة الافتراضية</string>
+    <string name="reminder_snooze_minutes_option">%1$d د</string>
+    <string name="reminder_snooze_hours_option">%1$d س</string>
+    <string name="reminder_editor_save">حفظ التذكير</string>
+    <string name="reminder_editor_delete">حذف التذكير</string>
+    <string name="reminder_saved_snackbar">تمت جدولة التذكير</string>
+    <string name="reminder_deleted_snackbar">تم حذف التذكير</string>
+    <string name="reminder_snoozed_snackbar">تمت الغفوة لمدة %1$d دقيقة</string>
+    <string name="reminder_done_snackbar">تم التحديد كمكتمل</string>
+
+    <!-- Phase 5: Reminders Screen -->
+    <string name="reminders_screen_title">التذكيرات</string>
+    <string name="reminders_screen_subtitle_count">%1$d قادم</string>
+    <string name="reminders_screen_subtitle_empty">لا شيء مجدول بعد</string>
+    <string name="reminders_filter_all">الكل</string>
+    <string name="reminders_group_overdue">متأخر</string>
+    <string name="reminders_group_today">اليوم</string>
+    <string name="reminders_group_tomorrow">غداً</string>
+    <string name="reminders_empty_title">لا توجد تذكيرات قادمة</string>
+    <string name="reminders_empty_subtitle">افتح أي عنصر واضغط "إضافة تذكير" لجدولة تذكيرات دقيقة تعمل بدون إنترنت لك أو لشريكك أو لكليكما.</string>
+    <string name="reminders_empty_filtered_title">لا توجد تذكيرات لهذا الفلتر</string>
+    <string name="reminders_empty_filtered_subtitle">جرّب تغيير فلتر الشخص أعلاه لعرض تذكيرات الجميع.</string>
+    <string name="reminders_urgent_badge">عاجل</string>
+
+    <!-- Phase 5: Reliable Reminders Permission & Battery Setup -->
+    <string name="reminders_reliability_title">حافظ على دقة التذكيرات</string>
+    <string name="reminders_reliability_subtitle">التذكيرات هي أساس Just Us. فعّل هذه الإعدادات لتصل التنبيهات بدقة حتى عند سكون الهاتف أو إعادة تشغيله.</string>
+    <string name="reminders_reliability_all_good">التذكيرات الدقيقة دون إنترنت جاهزة</string>
+    <string name="reminders_perm_notifications_title">الإشعارات</string>
+    <string name="reminders_perm_notifications_desc">عرض تنبيهات التذكير مع أزرار تم والغفوة السريعة.</string>
+    <string name="reminders_perm_exact_alarm_title">المنبهات الدقيقة</string>
+    <string name="reminders_perm_exact_alarm_desc">إيصال التذكيرات في الدقيقة المحددة تماماً حتى بدون إنترنت.</string>
+    <string name="reminders_perm_battery_title">بطارية غير مقيدة</string>
+    <string name="reminders_perm_battery_desc">يمنع وضع السكون في أندرويد من تأخير تذكيراتك المهمة أو إلغائها بصمت.</string>
+    <string name="reminders_perm_status_enabled">مفعّل</string>
+    <string name="reminders_perm_action_allow">سماح</string>
+    <string name="reminders_perm_action_open_settings">تفعيل</string>
+
+    <!-- Phase 5: Notification Preferences Sheet & Settings -->
+    <string name="notif_prefs_title">تفضيلات الإشعارات</string>
+    <string name="notif_prefs_subtitle">متزامنة مع حسابك ومحفوظة محلياً على هذا الهاتف</string>
+    <string name="notif_prefs_sound_title">الصوت</string>
+    <string name="notif_prefs_sound_desc">تشغيل نغمة عند وصول التذكيرات</string>
+    <string name="notif_prefs_vibration_title">الاهتزاز</string>
+    <string name="notif_prefs_vibration_desc">اهتزاز الهاتف عند وصول التذكيرات</string>
+    <string name="notif_prefs_quiet_hours_title">ساعات الهدوء</string>
+    <string name="notif_prefs_quiet_hours_desc">تأجيل التذكيرات العادية حتى انتهاء ساعات الهدوء</string>
+    <string name="notif_prefs_quiet_from">من</string>
+    <string name="notif_prefs_quiet_to">إلى</string>
+    <string name="notif_prefs_urgent_bypass_title">السماح بالعاجل أثناء ساعات الهدوء</string>
+    <string name="notif_prefs_urgent_bypass_desc">فقط التذكيرات المحددة كعاجلة تتجاوز ساعات الهدوء</string>
+    <string name="notif_prefs_default_snooze">مدة الغفوة الافتراضية</string>
+    <string name="notif_prefs_default_offset">وقت التذكير الافتراضي</string>
+    <string name="notif_prefs_offset_at_due">عند الموعد</string>
+    <string name="notif_prefs_offset_minutes">قبل %1$d دقيقة</string>
+    <string name="notif_prefs_offset_hours">قبل %1$d ساعة</string>
+    <string name="notif_prefs_saved_snackbar">تم حفظ تفضيلات الإشعارات</string>
+    <string name="settings_notifications_title">الإشعارات والتذكيرات</string>
+    <string name="settings_notifications_subtitle">الصوت والاهتزاز وساعات الهدوء والغفوة والموثوقية</string>
+    <string name="settings_notifications_manage">التفضيلات</string>
+
+    <!-- Phase 5: Accessibility -->
+    <string name="cd_open_notification_prefs">فتح تفضيلات الإشعارات</string>
+    <string name="cd_item_reminders_count">%1$d تذكيرات مجدولة</string>
+    <string name="cd_complete_reminder">تحديد التذكير كمكتمل</string>
+    <string name="cd_snooze_reminder">تأجيل التذكير</string>
+    <string name="cd_edit_reminder">تعديل التذكير</string>
+    <string name="cd_delete_reminder">حذف التذكير</string>
+
+    <!-- Phase 6: Partner Delivery Receipts & Foreground Push Banner -->
+    <string name="reminder_status_seen_by">شوهد بواسطة %1$s</string>
+    <string name="reminder_status_delivered_to">تم التسليم إلى %1$s</string>
+    <string name="reminder_status_scheduled_for">مجدول لـ %1$s</string>
+    <string name="reminders_group_recently_sent">أُرسلت مؤخراً</string>
+    <string name="in_app_banner_open">فتح</string>
+    <string name="in_app_banner_done">تم</string>
+    <string name="in_app_banner_snooze">غفوة</string>
+    <string name="cd_dismiss_banner">إغلاق شريط الإشعار</string>
+
+    <!-- Phase 7: App Lock & Security -->
+    <string name="settings_section_security">الأمان</string>
+    <string name="settings_app_lock_title">قفل التطبيق</string>
+    <string name="settings_app_lock_subtitle">طلب بصمة الإصبع أو الوجه أو رمز قفل الجهاز عند فتح التطبيق</string>
+    <string name="settings_app_lock_timeout_title">القفل التلقائي بعد مغادرة التطبيق</string>
+    <string name="settings_app_lock_timeout_immediately">فوراً</string>
+    <string name="settings_app_lock_timeout_30s">30 ثانية</string>
+    <string name="settings_app_lock_timeout_1m">دقيقة واحدة</string>
+    <string name="settings_app_lock_timeout_5m">5 دقائق</string>
+    <string name="settings_private_list_lock_title">قفل القوائم الخاصة</string>
+    <string name="settings_private_list_lock_subtitle">طلب المصادقة لفتح القوائم الخاصة حتى بعد إلغاء قفل التطبيق</string>
+    <string name="settings_block_screenshots_title">منع لقطات الشاشة</string>
+    <string name="settings_block_screenshots_subtitle">منع لقطات وتسجيل الشاشة داخل التطبيق. يتم إخفاء المعاينة في التطبيقات الأخيرة تلقائياً عند تفعيل قفل التطبيق.</string>
+    <string name="settings_hide_notif_content_title">إخفاء محتوى الإشعارات</string>
+    <string name="settings_hide_notif_content_subtitle">إخفاء النص الحساس في الإشعارات (يعرض \"لديك تذكير\" بدلاً من نص العنصر)</string>
+
+    <string name="security_no_lock_dialog_title">إعداد قفل شاشة الجهاز</string>
+    <string name="security_no_lock_dialog_body">لقفل التطبيق أو القوائم الخاصة، يجب تفعيل بصمة الإصبع أو الوجه أو رمز PIN أو نقش أو كلمة مرور في إعدادات نظام Android.</string>
+    <string name="security_open_system_settings">فتح إعدادات الأمان</string>
+
+    <string name="biometric_prompt_unlock_app_title">فتح قفل Just Us</string>
+    <string name="biometric_prompt_unlock_app_subtitle">تحقق من هويتك باستخدام القياسات الحيوية أو قفل الشاشة</string>
+    <string name="biometric_prompt_enable_lock_title">تفعيل قفل التطبيق</string>
+    <string name="biometric_prompt_enable_lock_subtitle">أكد هويتك لقفل التطبيق</string>
+    <string name="biometric_prompt_disable_lock_title">إيقاف قفل التطبيق</string>
+    <string name="biometric_prompt_disable_lock_subtitle">أكد هويتك لإيقاف قفل التطبيق</string>
+    <string name="biometric_prompt_private_list_title">فتح القائمة الخاصة</string>
+    <string name="biometric_prompt_private_list_subtitle">تحقق من هويتك لعرض \"%1$s\"</string>
+    <string name="biometric_prompt_private_lock_setting_title">تحديث قفل القوائم الخاصة</string>
+    <string name="biometric_prompt_private_lock_setting_subtitle">أكد هويتك لتغيير حماية القوائم الخاصة</string>
+
+    <string name="app_lock_badge">مقفل</string>
+    <string name="app_lock_headline">تطبيق Just Us مقفل</string>
+    <string name="app_lock_subtitle">استخدم البصمة أو الوجه أو رمز PIN للمتابعة</string>
+    <string name="app_lock_unlock_button">فتح القفل</string>
+    <string name="app_lock_use_pin_button">استخدام رمز PIN أو كلمة المرور</string>
+    <string name="app_lock_cancelled_message">تم إلغاء المصادقة. اضغط على فتح القفل عندما تكون مستعداً.</string>
+    <string name="app_lock_failed_attempt_message">لم يتم التعرف. يرجى المحاولة مرة أخرى.</string>
+    <string name="app_lock_temp_lockout_message">محاولات فاشلة كثيرة جداً. حاول بالبصمة بعد %1$d ثانية، أو افتح باستخدام رمز PIN أو كلمة المرور.</string>
+    <string name="app_lock_perm_lockout_message">تم إيقاف القياسات الحيوية مؤقتاً لكثرة المحاولات الفاشلة. افتح القفل برمز PIN أو النمط أو كلمة المرور.</string>
+    <string name="app_lock_biometric_changed_message">تغيرت البيانات الحيوية لجهازك. تحقق باستخدام قفل الشاشة للمتابعة.</string>
+    <string name="app_lock_no_security_message">تمت إزالة قفل شاشة الجهاز. قم بإعداد قفل شاشة في الإعدادات، أو أوقف قفل التطبيق أدناه.</string>
+    <string name="app_lock_turn_off_recovery">إيقاف قفل التطبيق</string>
+    <string name="app_lock_privacy_curtain_label">محمي بواسطة Just Us</string>
+
+    <string name="private_list_locked_title">القائمة الخاصة مقفلة</string>
+    <string name="private_list_locked_subtitle">قم بالمصادقة لعرض عناصر \"%1$s\"</string>
+    <string name="private_list_unlock_button">فتح القائمة الخاصة</string>
+    <string name="home_keep_private_hidden_preview">قائمة خاصة • اضغط لفتح القفل</string>
+
+    <string name="notif_hidden_reminder_body">لديك تذكير</string>
+    <string name="notif_hidden_update_body">لديك تحديث جديد</string>
+    <string name="cd_fingerprint_unlock">اضغط لفتح القفل بالقياسات الحيوية أو رمز PIN</string>
+
+    <!-- Phase 8: Share Lists via WhatsApp Deep Links -->
+    <string name="list_action_share">مشاركة الرابط</string>
+    <string name="item_action_share">مشاركة رابط العنصر</string>
+    <string name="cd_share_list">مشاركة رابط القائمة</string>
+    <string name="cd_share_item">مشاركة رابط العنصر</string>
+    <string name="share_chooser_list_title">مشاركة القائمة عبر…</string>
+    <string name="share_chooser_item_title">مشاركة العنصر عبر…</string>
+    <string name="share_private_disabled_notice">لا يمكن مشاركة القوائم الخاصة عبر رابط</string>
+    <string name="share_private_explanation_short">مرئية لك فقط — أوقف خيار "خاصة" في إعدادات القائمة للمشاركة.</string>
+    <string name="share_unavailable_snackbar">لا يمكن مشاركة القوائم الخاصة عبر رابط</string>
+    <string name="auth_deeplink_hint">سجّل الدخول بحساب Google لفتح القائمة المشتركة</string>
+
+    <!-- Phase 8: No-Access & Request-Access Screen -->
+    <string name="no_access_title">ليس لديك صلاحية الوصول إلى هذه القائمة</string>
+    <string name="no_access_ask_owner">ليس لديك صلاحية الوصول إلى هذه القائمة. اطلب من %1$s إضافتك.</string>
+    <string name="no_access_private_or_missing">قد تكون هذه القائمة خاصة أو لم تعد متاحة. اطلب من المالك مشاركتها معك.</string>
+    <string name="no_access_privacy_note">تبقى عناصر القائمة مخفية تماماً حتى يوافق كلا الشريكين على طلبك.</string>
+    <string name="no_access_request_button">طلب الوصول</string>
+    <string name="no_access_requesting">جارٍ إرسال الطلب…</string>
+    <string name="no_access_request_sent">تم إرسال طلب الوصول</string>
+    <string name="no_access_request_sent_snackbar">تم إرسال طلب الوصول إلى كلا الشريكين</string>
+    <string name="no_access_awaiting_both_partners">بانتظار موافقة كلا الشريكين على طلبك.</string>
+    <string name="no_access_awaiting_second_partner">وافق %1$s على طلبك — بانتظار تأكيد شريكه.</string>
+    <string name="no_access_approved_ready">وافق كلا الشريكين! اضغط أدناه للانضمام إلى هذه القائمة.</string>
+    <string name="no_access_join_now_button">انضمام للقائمة</string>
+    <string name="no_access_joining">جارٍ الانضمام…</string>
+    <string name="no_access_rejected_message">لم تتم الموافقة على طلب الوصول الخاص بك.</string>
+    <string name="no_access_cancel_request">إلغاء الطلب</string>
+    <string name="no_access_go_home">العودة إلى قوائمي</string>
+    <string name="no_access_not_paired_hint">هذه القائمة غير مرتبطة بشريك بعد. اطلب من %1$s إكمال الربط أولاً لإضافة متعاونين.</string>
+
+    <!-- Phase 8: Link Access Requests in Requests Screen -->
+    <string name="requests_access_request_subtitle">طلب %1$s (%2$s) الوصول عبر رابط مشترك</string>
+    <string name="requests_access_step_one_hint">يتطلب موافقة كلا الشريكين (0/2)</string>
+    <string name="requests_access_step_two_hint">وافق %1$s (1/2) — بانتظار موافقتك</string>
+    <string name="requests_access_waiting_partner_hint">وافقت أنت (1/2) — بانتظار شريكك</string>
+    <string name="requests_first_approved_snackbar">تمت موافقتك! بانتظار تأكيد شريكك.</string>
+    <string name="requests_status_awaiting_partners">بانتظار كلا الشريكين (0/2)</string>
+
+    <!-- Phase 9: Full Grouped Settings, Data, Updates, About & Release Notes -->
+    <string name="settings_section_categories">التصنيفات</string>
+    <string name="settings_section_data">البيانات</string>
+    <string name="settings_section_updates">التحديثات</string>
+    <string name="settings_section_about">حول التطبيق</string>
+    <string name="cd_expand_section">توسيع قسم %1$s</string>
+    <string name="cd_collapse_section">طي قسم %1$s</string>
+
+    <!-- Appearance: Reduce animations & summaries -->
+    <string name="settings_reduce_animations_title">تقليل الحركات</string>
+    <string name="settings_reduce_animations_subtitle">استخدام انتقالات أبسط وفورية في جميع أنحاء التطبيق</string>
+    <string name="settings_reduce_animations_system_on">مُفعّل أيضاً عبر إعدادات إمكانية الوصول في نظام Android</string>
+    <string name="settings_user_color_title">لون وسامك</string>
+    <string name="settings_summary_dynamic_on">ألوان ديناميكية</string>
+    <string name="settings_summary_dynamic_off">لوحة ألوان كلاسيكية</string>
+
+    <!-- Notifications: inline controls + Test notification -->
+    <string name="settings_notif_summary_quiet">الهدوء %1$s–%2$s</string>
+    <string name="settings_notif_summary_sound_on">الصوت مُفعّل</string>
+    <string name="settings_notif_summary_sound_off">صامت</string>
+    <string name="settings_notif_test_title">إشعار تجريبي</string>
+    <string name="settings_notif_test_subtitle">معاينة شكل وصوت التذكيرات بإعداداتك الحالية</string>
+    <string name="settings_notif_test_button">إرسال تجربة</string>
+    <string name="notif_test_title">تذكير تجريبي من Just Us</string>
+    <string name="notif_test_body">التذكيرات تعمل بسلاسة على هذا الهاتف.</string>
+    <string name="notif_test_sent_snackbar">تم إرسال الإشعار التجريبي</string>
+    <string name="notif_test_permission_denied_snackbar">اسمح بالإشعارات في إعدادات Android لاستلام التذكيرات</string>
+
+    <!-- Security summary -->
+    <string name="settings_security_summary_locked">قفل التطبيق مُفعّل</string>
+    <string name="settings_security_summary_unlocked">قفل التطبيق متوقف</string>
+    <string name="settings_security_summary_private_locked">القوائم الخاصة مقفلة</string>
+
+    <!-- Categories section -->
+    <string name="settings_categories_summary">%1$d تصنيفات</string>
+    <string name="settings_categories_subtitle">إضافة أو إعادة تسمية أو تلوين أو حذف التصنيفات لقوائمكما المشتركة والخاصة</string>
+    <string name="settings_categories_manage_button">إدارة التصنيفات</string>
+
+    <!-- Data section: Export JSON/CSV & Clear cache -->
+    <string name="settings_data_summary">تصدير القوائم · الذاكرة المؤقتة %1$s</string>
+    <string name="settings_export_json_title">تصدير القوائم إلى JSON</string>
+    <string name="settings_export_json_subtitle">حفظ نسخة احتياطية كاملة لقوائمك وعناصرك وتصنيفاتك</string>
+    <string name="settings_export_csv_title">تصدير القوائم إلى CSV</string>
+    <string name="settings_export_csv_subtitle">حفظ جدول متوافق مع جداول البيانات لقوائمك وعناصرك</string>
+    <string name="settings_export_empty_snackbar">لا توجد لديك قوائم لتصديرها بعد</string>
+    <string name="settings_export_success_snackbar">تم تصدير %1$d قوائم بنجاح</string>
+    <string name="settings_export_failed_snackbar">تعذر حفظ ملف التصدير</string>
+    <string name="settings_clear_cache_title">مسح الذاكرة المؤقتة</string>
+    <string name="settings_clear_cache_subtitle">الصور والملفات المؤقتة (%1$s). ستبقى قوائمك المتزامنة آمنة.</string>
+    <string name="settings_clear_cache_button">مسح</string>
+    <string name="settings_clear_cache_dialog_title">مسح الذاكرة المؤقتة للتطبيق؟</string>
+    <string name="settings_clear_cache_dialog_body">سيؤدي ذلك إلى حذف الصور والملفات المؤقتة (%1$s). لن يتأثر حسابك أو تفضيلاتك أو قوائمك السحابية.</string>
+    <string name="settings_clear_cache_confirm">مسح الذاكرة المؤقتة</string>
+    <string name="settings_clear_cache_done_snackbar">تم مسح الذاكرة المؤقتة (تم تحرير %1$s)</string>
+
+    <!-- Updates section (Phase 10 preview, no dead ends) -->
+    <string name="settings_updates_summary">المُثبّت v%1$s (بناء %2$d)</string>
+    <string name="settings_updates_current_version">الإصدار الحالي: v%1$s (بناء %2$d)</string>
+    <string name="settings_updates_next_phase_note">سيتم تفعيل التحقق من التحديثات وتنزيل ملف APK بضغطة واحدة من GitHub Releases في التحديث القادم.</string>
+
+    <!-- About & Release Notes -->
+    <string name="about_version_format">الإصدار %1$s (بناء %2$d)</string>
+    <string name="about_developer_label">تطوير</string>
+    <string name="about_developer_name">Patrick Nabil</string>
+    <string name="about_tagline">قوائم مشتركة خاصة مصممة لشخصين.</string>
+    <string name="about_release_notes_title">ملاحظات الإصدار</string>
+    <string name="about_release_notes_subtitle">اطّلع على الميزات الجديدة والتحسينات والإصلاحات في كل إصدار</string>
+    <string name="whats_new_title">الجديد في الإصدار v%1$s</string>
+    <string name="whats_new_subtitle">بناء %1$d · %2$s</string>
+    <string name="whats_new_got_it">فهمت</string>
+    <string name="release_notes_history_title">ملاحظات الإصدار</string>
+    <string name="release_notes_history_subtitle">سجل التحديثات الكامل، الأحدث أولاً</string>
+    <string name="release_notes_latest_badge">الحالي</string>
+    <string name="release_notes_section_new">جديد</string>
+    <string name="release_notes_section_improved">تحسينات</string>
+    <string name="release_notes_section_fixed">إصلاحات</string>
+    <string name="release_notes_empty">لا توجد ملاحظات إصدار لهذا البناء.</string>
+
+    <!-- Phase 10: In-App Updater (GitHub Releases) -->
+    <string name="notif_channel_updates_name">تحديثات التطبيق</string>
+    <string name="notif_channel_updates_desc">يُعلمك عند نشر إصدار جديد من Just Us على GitHub</string>
+    <string name="notif_update_available_title">الإصدار %1$s من Just Us متاح الآن</string>
+    <string name="notif_update_available_body">اضغط لعرض ملاحظات الإصدار وتثبيت %1$s.</string>
+
+    <string name="updates_summary_available">تحديث متاح: %1$s</string>
+    <string name="updates_summary_downloading">جارٍ تنزيل %1$s…</string>
+    <string name="updates_check_now_button">التحقق من التحديثات</string>
+    <string name="updates_checking_label">جارٍ التحقق من GitHub Releases…</string>
+    <string name="updates_last_checked">آخر تحقق: %1$s</string>
+    <string name="updates_never_checked">لم يتم التحقق بعد</string>
+    <string name="updates_source_repo">المصدر: %1$s</string>
+    <string name="updates_up_to_date_title">لديك أحدث إصدار</string>
+    <string name="updates_up_to_date_subtitle">Just Us v%1$s هو أحدث إصدار متاح (%2$s).</string>
+
+    <string name="updates_auto_check_title">التحقق تلقائياً عند فتح التطبيق</string>
+    <string name="updates_auto_check_subtitle">يتحقق بهدوء مرة واحدة على الأكثر كل 12 ساعة</string>
+    <string name="updates_daily_worker_title">فحص يومي للتحديثات في الخلفية</string>
+    <string name="updates_daily_worker_subtitle">يتحقق مرة يومياً في الخلفية ويرسل إشعاراً عند توفر إصدار جديد</string>
+
+    <string name="updates_available_card_title">تحديث جديد متاح</string>
+    <string name="updates_available_version_pill">%1$s</string>
+    <string name="updates_apk_size_label">حجم الملف: %1$s</string>
+    <string name="updates_checksum_badge">تحقق SHA-256</string>
+    <string name="updates_release_notes_heading">الجديد في هذا الإصدار</string>
+    <string name="updates_release_notes_empty">لم يتم تضمين ملاحظات إصدار مع هذا التحديث على GitHub.</string>
+    <string name="updates_update_now_button">التحديث الآن</string>
+    <string name="updates_resume_download_button">استئناف التنزيل (تم حفظ %1$s)</string>
+    <string name="updates_discard_partial_button">إعادة التنزيل من البداية</string>
+    <string name="updates_cancel_download_button">إلغاء</string>
+    <string name="updates_downloading_title">جارٍ تنزيل %1$s</string>
+    <string name="updates_downloading_progress">%1$s من %2$s (%3$d%%)</string>
+    <string name="updates_downloading_indeterminate">تم تنزيل %1$s…</string>
+    <string name="updates_verifying_title">جارٍ التحقق من حزمة التحديث…</string>
+    <string name="updates_verifying_checksum_subtitle">التحقق من حجم الملف وبصمة SHA-256 وشهادة التوقيع</string>
+    <string name="updates_verifying_signature_subtitle">التحقق من حجم الملف وشهادة التوقيع</string>
+    <string name="updates_ready_title">جاهز لتثبيت %1$s</string>
+    <string name="updates_ready_subtitle">تم التحقق من الحزمة. اضغط أدناه لفتح مُثبّت Android.</string>
+    <string name="updates_install_now_button">تثبيت التحديث</string>
+
+    <string name="updates_permission_dialog_title">السماح بتثبيت التحديثات</string>
+    <string name="updates_permission_dialog_body">لتثبيت Just Us %1$s مباشرةً، فعّل خيار \"السماح من هذا المصدر\" لتطبيق Just Us في إعدادات Android. عند العودة هنا سيفتح المُثبّت تلقائياً.</string>
+    <string name="updates_permission_open_settings">فتح إعدادات الصلاحية</string>
+    <string name="updates_permission_banner_hint">يلزم منح صلاحية التثبيت من مصادر غير معروفة لتطبيق Just Us ثم الضغط على تثبيت.</string>
+
+    <string name="updates_error_title">تعذر إكمال التحديث</string>
+    <string name="updates_error_no_internet">لا يوجد اتصال بالإنترنت. أعد الاتصال بالشبكة وحاول مجدداً.</string>
+    <string name="updates_error_rate_limited">تم بلوغ حد طلبات GitHub API. حاول مجدداً لاحقاً.</string>
+    <string name="updates_error_rate_limited_minutes">تم بلوغ حد طلبات GitHub API. حاول مجدداً بعد حوالي %1$d دقيقة.</string>
+    <string name="updates_error_repo_not_configured">يرجى ضبط اسم المالك والمستودع في UpdaterConfig.kt أولاً.</string>
+    <string name="updates_error_repo_not_found">تعذر الوصول إلى إصدارات %1$s. تأكد من وجود المستودع ونشر إصدار، وإذا كان خاصاً تأكد من إعداد GITHUB_RELEASES_TOKEN.</string>
+    <string name="updates_error_no_apk">لا يحتوي أحدث إصدار على GitHub على ملف .apk مرفق بعد.</string>
+    <string name="updates_error_download_failed">توقف التنزيل. اضغط أدناه للاستئناف من حيث توقف.</string>
+    <string name="updates_error_download_failed_fresh">فشل التنزيل. تحقق من اتصالك وحاول مرة أخرى.</string>
+    <string name="updates_error_size_mismatch">حجم ملف APK المُنزّل لا يطابق حجم الإصدار. تم حذفه — يرجى إعادة التنزيل.</string>
+    <string name="updates_error_checksum_mismatch">فشل التحقق من بصمة SHA-256. تم حذف الملف المُنزّل لحمايتك.</string>
+    <string name="updates_error_package_mismatch">ملف APK المُنزّل يخص تطبيقاً مختلفاً وتم رفضه لحمايتك.</string>
+    <string name="updates_error_signature_mismatch">عدم تطابق التوقيع: تم توقيع هذا الملف بمفتاح keystore مختلف عن النسخة المثبتة. وقّع الإصدارات بنفس المفتاح أو أزل النسخة الحالية أولاً.</string>
+    <string name="updates_error_installer_failed">تعذر فتح مُثبّت حزم Android. حاول الضغط على تثبيت مرة أخرى.</string>
+    <string name="updates_retry_button">المحاولة مجدداً</string>
+</resources>

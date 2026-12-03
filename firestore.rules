@@ -1,0 +1,1278 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Helpers
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn() &&
+             request.auth.token.email is string &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+             id.size() >= 1 &&
+             id.size() <= 128 &&
+             id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() >= 3 &&
+             email.size() <= 254 &&
+             email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidHexColor(hex) {
+      return hex is string && hex.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidColorId(colorId) {
+      return colorId is string && colorId in [
+        'COBALT', 'ROSE', 'CORAL', 'AMBER', 'EMERALD', 'TEAL',
+        'SKY', 'VIOLET', 'BERRY', 'TERRACOTTA', 'SAGE', 'SLATE'
+      ];
+    }
+
+    function isValidOptionalPhotoUrl(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= 1000);
+    }
+
+    function isCoupleMember(coupleId) {
+      return isSignedIn() &&
+             isValidId(coupleId) &&
+             exists(/databases/$(database)/documents/couples/$(coupleId)) &&
+             request.auth.uid in get(/databases/$(database)/documents/couples/$(coupleId)).data.memberUids;
+    }
+
+    function coupleMemberUidsOf(coupleId) {
+      return get(/databases/$(database)/documents/couples/$(coupleId)).data.memberUids;
+    }
+
+    function canAccessListData(data) {
+      return isSignedIn() && (
+        (data.isPrivate == true && data.ownerUid == request.auth.uid) ||
+        (data.isPrivate == false && request.auth.uid in data.memberUids)
+      );
+    }
+
+    function canAccessParentList(listId) {
+      return isSignedIn() &&
+             isValidId(listId) &&
+             exists(/databases/$(database)/documents/lists/$(listId)) &&
+             canAccessListData(get(/databases/$(database)/documents/lists/$(listId)).data);
+    }
+
+    // Returns true if the caller is one of the two couple partners for this list
+    // (or the owner of an unpaired/private list). Extra collaborators return FALSE.
+    function isListPartner(data) {
+      return isSignedIn() && (
+        (
+          ('coupleId' in data) &&
+          data.coupleId != null &&
+          isCoupleMember(data.coupleId) &&
+          (data.isPrivate == false || data.ownerUid == request.auth.uid)
+        ) ||
+        (
+          (!('coupleId' in data) || data.coupleId == null) &&
+          data.ownerUid == request.auth.uid
+        )
+      );
+    }
+
+    function hasNoExtraMembers(data) {
+      return !('extraMemberUids' in data) ||
+             (data.extraMemberUids is list && data.extraMemberUids.size() == 0);
+    }
+
+    function sameOptionalField(a, b, field) {
+      return (!(field in a) && !(field in b)) ||
+             ((field in a) && (field in b) && a[field] == b[field]);
+    }
+
+    function sameExtraMembers(a, b) {
+      return (hasNoExtraMembers(a) && hasNoExtraMembers(b)) ||
+             (
+               ('extraMemberUids' in a) &&
+               ('extraMemberUids' in b) &&
+               a.extraMemberUids == b.extraMemberUids
+             );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUser(data) {
+      return data.keys().hasAll([
+               'uid', 'displayName', 'firstName', 'email',
+               'userColorId', 'onboardingCompleted', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'uid', 'displayName', 'firstName', 'email', 'photoUrl',
+               'userColorId', 'onboardingCompleted', 'coupleId', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.uid) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 60 &&
+             isValidEmail(data.email) &&
+             isValidOptionalPhotoUrl(data, 'photoUrl') &&
+             isValidColorId(data.userColorId) &&
+             data.onboardingCompleted is bool &&
+             (!('coupleId' in data) || data.coupleId == null || isValidId(data.coupleId)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDeviceToken(data) {
+      return data.keys().hasAll(['token', 'platform', 'updatedAt']) &&
+             data.keys().hasOnly([
+               'token', 'platform', 'timezoneId', 'utcOffsetMinutes', 'appVersion', 'updatedAt'
+             ]) &&
+             data.token is string && data.token.size() >= 10 && data.token.size() <= 512 &&
+             data.platform == 'android' &&
+             (!('timezoneId' in data) || data.timezoneId == null || (data.timezoneId is string && data.timezoneId.size() <= 80)) &&
+             (!('utcOffsetMinutes' in data) || data.utcOffsetMinutes == null || (data.utcOffsetMinutes is int && data.utcOffsetMinutes >= -840 && data.utcOffsetMinutes <= 840)) &&
+             (!('appVersion' in data) || data.appVersion == null || (data.appVersion is string && data.appVersion.size() <= 40)) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserNotificationPrefs(data) {
+      return data.keys().hasAll([
+               'soundEnabled', 'vibrationEnabled', 'quietHoursEnabled',
+               'quietHoursStartMinutes', 'quietHoursEndMinutes', 'allowUrgentInQuietHours',
+               'defaultSnoozeMinutes', 'defaultReminderOffsetMinutes', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'soundEnabled', 'vibrationEnabled', 'quietHoursEnabled',
+               'quietHoursStartMinutes', 'quietHoursEndMinutes', 'allowUrgentInQuietHours',
+               'defaultSnoozeMinutes', 'defaultReminderOffsetMinutes', 'timezoneId',
+               'hideNotificationContent', 'updatedAt'
+             ]) &&
+             data.soundEnabled is bool &&
+             data.vibrationEnabled is bool &&
+             data.quietHoursEnabled is bool &&
+             data.quietHoursStartMinutes is int && data.quietHoursStartMinutes >= 0 && data.quietHoursStartMinutes <= 1439 &&
+             data.quietHoursEndMinutes is int && data.quietHoursEndMinutes >= 0 && data.quietHoursEndMinutes <= 1439 &&
+             data.allowUrgentInQuietHours is bool &&
+             data.defaultSnoozeMinutes is int && data.defaultSnoozeMinutes >= 1 && data.defaultSnoozeMinutes <= 1440 &&
+             data.defaultReminderOffsetMinutes is int && data.defaultReminderOffsetMinutes >= 0 && data.defaultReminderOffsetMinutes <= 10080 &&
+             (!('timezoneId' in data) || data.timezoneId == null || (data.timezoneId is string && data.timezoneId.size() <= 80)) &&
+             (!('hideNotificationContent' in data) || data.hideNotificationContent is bool) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPartnerInvite(data) {
+      return data.keys().hasAll([
+               'fromUid', 'fromEmail', 'fromDisplayName', 'fromFirstName',
+               'fromColorId', 'toEmail', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'fromUid', 'fromEmail', 'fromDisplayName', 'fromFirstName',
+               'fromPhotoUrl', 'fromColorId', 'toEmail', 'status', 'coupleId',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.fromUid) &&
+             isValidEmail(data.fromEmail) &&
+             data.fromDisplayName is string && data.fromDisplayName.size() >= 1 && data.fromDisplayName.size() <= 100 &&
+             data.fromFirstName is string && data.fromFirstName.size() >= 1 && data.fromFirstName.size() <= 60 &&
+             isValidOptionalPhotoUrl(data, 'fromPhotoUrl') &&
+             isValidColorId(data.fromColorId) &&
+             isValidEmail(data.toEmail) &&
+             data.status is string && data.status in ['PENDING', 'ACCEPTED', 'DECLINED', 'CANCELLED'] &&
+             (!('coupleId' in data) || data.coupleId == null || isValidId(data.coupleId)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCouple(data) {
+      return data.keys().hasAll([
+               'memberUids', 'partnerAUid', 'partnerBUid',
+               'partnerAFirstName', 'partnerADisplayName', 'partnerAEmail', 'partnerAColorId',
+               'partnerBFirstName', 'partnerBDisplayName', 'partnerBEmail', 'partnerBColorId',
+               'inviteId', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'memberUids', 'partnerAUid', 'partnerBUid',
+               'partnerAFirstName', 'partnerADisplayName', 'partnerAEmail', 'partnerAPhotoUrl', 'partnerAColorId',
+               'partnerBFirstName', 'partnerBDisplayName', 'partnerBEmail', 'partnerBPhotoUrl', 'partnerBColorId',
+               'inviteId', 'createdAt', 'updatedAt'
+             ]) &&
+             data.memberUids is list &&
+             data.memberUids.size() == 2 &&
+             isValidId(data.memberUids[0]) &&
+             isValidId(data.memberUids[1]) &&
+             data.memberUids[0] != data.memberUids[1] &&
+             data.partnerAUid == data.memberUids[0] &&
+             data.partnerBUid == data.memberUids[1] &&
+             data.partnerAFirstName is string && data.partnerAFirstName.size() >= 1 && data.partnerAFirstName.size() <= 60 &&
+             data.partnerADisplayName is string && data.partnerADisplayName.size() >= 1 && data.partnerADisplayName.size() <= 100 &&
+             isValidEmail(data.partnerAEmail) &&
+             isValidOptionalPhotoUrl(data, 'partnerAPhotoUrl') &&
+             isValidColorId(data.partnerAColorId) &&
+             data.partnerBFirstName is string && data.partnerBFirstName.size() >= 1 && data.partnerBFirstName.size() <= 60 &&
+             data.partnerBDisplayName is string && data.partnerBDisplayName.size() >= 1 && data.partnerBDisplayName.size() <= 100 &&
+             isValidEmail(data.partnerBEmail) &&
+             isValidOptionalPhotoUrl(data, 'partnerBPhotoUrl') &&
+             isValidColorId(data.partnerBColorId) &&
+             isValidId(data.inviteId) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll([
+               'name', 'emoji', 'color', 'sortOrder', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'name', 'emoji', 'color', 'sortOrder', 'createdAt', 'updatedAt'
+             ]) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+             data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16 &&
+             isValidHexColor(data.color) &&
+             (data.sortOrder is int || data.sortOrder is float) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCoupleListMembers(data) {
+      let coupleUids = coupleMemberUidsOf(data.coupleId);
+      return data.ownerUid in coupleUids &&
+             data.memberUids.hasAll(coupleUids) &&
+             (
+               (
+                 hasNoExtraMembers(data) &&
+                 data.memberUids.size() == 2 &&
+                 data.memberUids.hasOnly(coupleUids)
+               ) ||
+               (
+                 ('extraMemberUids' in data) &&
+                 data.extraMemberUids is list &&
+                 data.extraMemberUids.size() >= 1 &&
+                 data.extraMemberUids.size() <= 10 &&
+                 data.memberUids.size() == 2 + data.extraMemberUids.size() &&
+                 data.memberUids.hasAll(data.extraMemberUids) &&
+                 data.memberUids.hasOnly(coupleUids.concat(data.extraMemberUids))
+               )
+             );
+    }
+
+    function isValidListMembership(data) {
+      return data.memberUids is list &&
+             (
+               // Private list: strictly ONLY the owner in memberUids and ZERO extra members
+               (
+                 data.isPrivate == true &&
+                 data.memberUids.size() == 1 &&
+                 data.memberUids[0] == data.ownerUid &&
+                 hasNoExtraMembers(data)
+               ) ||
+               // Shared list with a valid couple: both partners + optional approved extra members
+               (
+                 data.isPrivate == false &&
+                 ('coupleId' in data) &&
+                 data.coupleId != null &&
+                 isValidId(data.coupleId) &&
+                 exists(/databases/$(database)/documents/couples/$(data.coupleId)) &&
+                 isValidCoupleListMembers(data)
+               ) ||
+               // Shared-ready personal list before pairing (no coupleId yet, zero extra members)
+               (
+                 data.isPrivate == false &&
+                 (!('coupleId' in data) || data.coupleId == null) &&
+                 data.memberUids.size() == 1 &&
+                 data.memberUids[0] == data.ownerUid &&
+                 hasNoExtraMembers(data)
+               )
+             );
+    }
+
+    function isValidList(data) {
+      return data.keys().hasAll([
+               'title', 'icon', 'colorHex', 'category', 'isPrivate',
+               'ownerUid', 'memberUids', 'archived', 'pinned', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'title', 'icon', 'colorHex', 'category', 'isPrivate',
+               'ownerUid', 'coupleId', 'memberUids', 'extraMemberUids',
+               'extraMemberProfiles', 'lastJoinedApprovalId',
+               'notifyOnActivity', 'activityNotifyUids',
+               'archived', 'pinned', 'createdAt', 'updatedAt'
+             ]) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 16 &&
+             isValidHexColor(data.colorHex) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.isPrivate is bool &&
+             isValidId(data.ownerUid) &&
+             (!('coupleId' in data) || data.coupleId == null || isValidId(data.coupleId)) &&
+             (!('extraMemberUids' in data) || (data.extraMemberUids is list && data.extraMemberUids.size() <= 10)) &&
+             (!('extraMemberProfiles' in data) || (data.extraMemberProfiles is map && data.extraMemberProfiles.size() <= 10)) &&
+             (!('lastJoinedApprovalId' in data) || data.lastJoinedApprovalId == null || isValidId(data.lastJoinedApprovalId)) &&
+             (!('notifyOnActivity' in data) || data.notifyOnActivity is bool) &&
+             (!('activityNotifyUids' in data) || (data.activityNotifyUids is list && data.activityNotifyUids.size() <= 12)) &&
+             isValidListMembership(data) &&
+             data.archived is bool &&
+             data.pinned is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // Inner check called only after field existence and document exists() are verified
+    function isApprovedCollaboratorSelfJoinData(listId) {
+      let oldData = resource.data;
+      let newData = request.resource.data;
+      let approvalId = newData.lastJoinedApprovalId;
+      let approval = get(/databases/$(database)/documents/approvals/$(approvalId)).data;
+      let approvalAfter = getAfter(/databases/$(database)/documents/approvals/$(approvalId)).data;
+      let coupleUids = coupleMemberUidsOf(oldData.coupleId);
+      return approval.listId == listId &&
+             approval.coupleId == oldData.coupleId &&
+             approval.targetEmail == request.auth.token.email.lower() &&
+             approval.status == 'approved' &&
+             approval.approvedByUid is string &&
+             approval.approvedByUid in coupleUids &&
+             (
+               (
+                 approval.type == 'addMember' &&
+                 approval.requestedByUid in coupleUids &&
+                 approval.approvedByUid != approval.requestedByUid
+               ) ||
+               (
+                 approval.type == 'accessRequest' &&
+                 ('firstApprovedByUid' in approval) &&
+                 approval.firstApprovedByUid is string &&
+                 approval.firstApprovedByUid in coupleUids &&
+                 approval.approvedByUid != approval.firstApprovedByUid
+               )
+             ) &&
+             approvalAfter.status == 'accepted' &&
+             approvalAfter.targetUid == request.auth.uid &&
+             // Exactly ONE member (request.auth.uid) is added to memberUids and extraMemberUids
+             newData.memberUids is list &&
+             newData.memberUids.size() == oldData.memberUids.size() + 1 &&
+             newData.memberUids.hasAll(oldData.memberUids) &&
+             request.auth.uid in newData.memberUids &&
+             ('extraMemberUids' in newData) &&
+             newData.extraMemberUids is list &&
+             newData.extraMemberUids.size() <= 10 &&
+             request.auth.uid in newData.extraMemberUids &&
+             (!('extraMemberProfiles' in newData) || (newData.extraMemberProfiles is map && newData.extraMemberProfiles.size() <= 10)) &&
+             isValidTimestamp(newData.updatedAt) &&
+             (
+               (hasNoExtraMembers(oldData) && newData.extraMemberUids.size() == 1) ||
+               (
+                 ('extraMemberUids' in oldData) &&
+                 oldData.extraMemberUids is list &&
+                 newData.extraMemberUids.size() == oldData.extraMemberUids.size() + 1 &&
+                 newData.extraMemberUids.hasAll(oldData.extraMemberUids)
+               )
+             );
+    }
+
+    // Verifies server-side that an extra collaborator joining a shared list holds a valid
+    // two-partner approval (requested by one partner, approved by the OTHER partner) and
+    // atomically transitions that approval to 'accepted' in the same WriteBatch.
+    function isApprovedCollaboratorSelfJoin(listId) {
+      let oldData = resource.data;
+      let newData = request.resource.data;
+      return hasVerifiedEmail() &&
+             oldData.isPrivate == false &&
+             ('coupleId' in oldData) &&
+             oldData.coupleId != null &&
+             !(request.auth.uid in oldData.memberUids) &&
+             newData.diff(oldData).affectedKeys().hasOnly([
+               'memberUids', 'extraMemberUids', 'extraMemberProfiles',
+               'lastJoinedApprovalId', 'updatedAt'
+             ]) &&
+             ('lastJoinedApprovalId' in newData) &&
+             isValidId(newData.lastJoinedApprovalId) &&
+             exists(/databases/$(database)/documents/couples/$(oldData.coupleId)) &&
+             exists(/databases/$(database)/documents/approvals/$(newData.lastJoinedApprovalId)) &&
+             existsAfter(/databases/$(database)/documents/approvals/$(newData.lastJoinedApprovalId)) &&
+             isApprovedCollaboratorSelfJoinData(listId);
+    }
+
+    // Verifies that a partner (already verified by caller) is strictly REMOVING one or more
+    // existing extra members (never adding without two-sided approval, never removing a partner).
+    function isPartnerRemovingExtraMemberBody() {
+      let oldData = resource.data;
+      let newData = request.resource.data;
+      return oldData.isPrivate == false &&
+             ('coupleId' in oldData) &&
+             oldData.coupleId != null &&
+             newData.isPrivate == false &&
+             newData.coupleId == oldData.coupleId &&
+             newData.diff(oldData).affectedKeys().hasOnly([
+               'memberUids', 'extraMemberUids', 'extraMemberProfiles', 'updatedAt'
+             ]) &&
+             ('extraMemberUids' in oldData) &&
+             oldData.extraMemberUids is list &&
+             oldData.extraMemberUids.size() >= 1 &&
+             ('extraMemberUids' in newData) &&
+             newData.extraMemberUids is list &&
+             newData.extraMemberUids.size() < oldData.extraMemberUids.size() &&
+             oldData.extraMemberUids.hasAll(newData.extraMemberUids);
+    }
+
+    function isValidListItem(data) {
+      return data.keys().hasAll([
+               'title', 'notes', 'isDone', 'hasDueTime', 'createdByUid',
+               'assignedToUids', 'priority', 'sortOrder', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'title', 'notes', 'isDone', 'doneByUid', 'doneAt', 'dueDate',
+               'hasDueTime', 'createdByUid', 'assignedToUids', 'priority',
+               'notifyOnActivity', 'activityNotifyUids', 'reminderCount',
+               'sortOrder', 'createdAt', 'updatedAt'
+             ]) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.notes is string && data.notes.size() <= 2000 &&
+             data.isDone is bool &&
+             (!('doneByUid' in data) || data.doneByUid == null || isValidId(data.doneByUid)) &&
+             (!('doneAt' in data) || data.doneAt == null || isValidTimestamp(data.doneAt)) &&
+             (!('dueDate' in data) || data.dueDate == null || data.dueDate is timestamp) &&
+             data.hasDueTime is bool &&
+             isValidId(data.createdByUid) &&
+             data.assignedToUids is list &&
+             data.assignedToUids.size() <= 12 &&
+             data.priority is string && data.priority in ['none', 'low', 'med', 'high'] &&
+             (!('notifyOnActivity' in data) || data.notifyOnActivity is bool) &&
+             (!('activityNotifyUids' in data) || (data.activityNotifyUids is list && data.activityNotifyUids.size() <= 12)) &&
+             (!('reminderCount' in data) || (data.reminderCount is int && data.reminderCount >= 0 && data.reminderCount <= 50)) &&
+             (data.sortOrder is int || data.sortOrder is float) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidItemReminder(data) {
+      return data.keys().hasAll([
+               'remindAt', 'repeat', 'notifyUids', 'message', 'channel',
+               'snoozeMinutes', 'status', 'createdByUid',
+               'listId', 'itemId', 'itemTitle', 'listTitle', 'listIcon', 'listColorHex',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'remindAt', 'repeat', 'customIntervalDays', 'repeatUntil',
+               'notifyUids', 'message', 'channel', 'snoozeMinutes', 'status', 'createdByUid',
+               'listId', 'itemId', 'itemTitle', 'listTitle', 'listIcon', 'listColorHex',
+               'deliveredToUids', 'deliveredAtByUid', 'seenByUids', 'seenAtByUid', 'lastFiredAt',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.remindAt is timestamp &&
+             data.repeat is string && data.repeat in ['none', 'daily', 'weekly', 'monthly', 'yearly', 'custom'] &&
+             (!('customIntervalDays' in data) || data.customIntervalDays == null || (data.customIntervalDays is int && data.customIntervalDays >= 1 && data.customIntervalDays <= 365)) &&
+             (!('repeatUntil' in data) || data.repeatUntil == null || data.repeatUntil is timestamp) &&
+             data.notifyUids is list && data.notifyUids.size() >= 1 && data.notifyUids.size() <= 12 &&
+             data.message is string && data.message.size() <= 300 &&
+             data.channel is string && data.channel in ['normal', 'urgent'] &&
+             data.snoozeMinutes is int && data.snoozeMinutes >= 1 && data.snoozeMinutes <= 1440 &&
+             data.status is string && data.status in ['active', 'fired', 'done'] &&
+             isValidId(data.createdByUid) &&
+             isValidId(data.listId) &&
+             isValidId(data.itemId) &&
+             data.itemTitle is string && data.itemTitle.size() >= 1 && data.itemTitle.size() <= 200 &&
+             data.listTitle is string && data.listTitle.size() >= 1 && data.listTitle.size() <= 100 &&
+             data.listIcon is string && data.listIcon.size() >= 1 && data.listIcon.size() <= 16 &&
+             isValidHexColor(data.listColorHex) &&
+             (!('deliveredToUids' in data) || (data.deliveredToUids is list && data.deliveredToUids.size() <= 12)) &&
+             (!('deliveredAtByUid' in data) || (data.deliveredAtByUid is map && data.deliveredAtByUid.size() <= 12)) &&
+             (!('seenByUids' in data) || (data.seenByUids is list && data.seenByUids.size() <= 12)) &&
+             (!('seenAtByUid' in data) || (data.seenAtByUid is map && data.seenAtByUid.size() <= 12)) &&
+             (!('lastFiredAt' in data) || data.lastFiredAt == null || isValidTimestamp(data.lastFiredAt)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidApproval(data) {
+      return data.keys().hasAll([
+               'type', 'listId', 'coupleId', 'partnerUids', 'listTitle',
+               'listIcon', 'listColorHex', 'targetEmail', 'requestedByUid',
+               'requestedByName', 'requestedByEmail', 'status', 'approvedByUid',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'type', 'listId', 'coupleId', 'partnerUids', 'listTitle',
+               'listIcon', 'listColorHex', 'targetEmail', 'requestedByUid',
+               'requestedByName', 'requestedByEmail', 'status', 'approvedByUid',
+               'approvedByName', 'firstApprovedByUid', 'firstApprovedByName',
+               'targetUid', 'targetDisplayName',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.type is string && data.type in ['addMember', 'accessRequest'] &&
+             isValidId(data.listId) &&
+             isValidId(data.coupleId) &&
+             data.partnerUids is list &&
+             data.partnerUids.size() == 2 &&
+             data.listTitle is string && data.listTitle.size() >= 1 && data.listTitle.size() <= 100 &&
+             data.listIcon is string && data.listIcon.size() >= 1 && data.listIcon.size() <= 16 &&
+             isValidHexColor(data.listColorHex) &&
+             isValidEmail(data.targetEmail) &&
+             isValidId(data.requestedByUid) &&
+             data.requestedByName is string && data.requestedByName.size() >= 1 && data.requestedByName.size() <= 100 &&
+             isValidEmail(data.requestedByEmail) &&
+             data.status is string && data.status in ['awaiting_partners', 'pending', 'approved', 'rejected', 'accepted', 'declined', 'cancelled'] &&
+             (data.approvedByUid == null || isValidId(data.approvedByUid)) &&
+             (!('approvedByName' in data) || data.approvedByName == null || (data.approvedByName is string && data.approvedByName.size() <= 100)) &&
+             (!('firstApprovedByUid' in data) || data.firstApprovedByUid == null || isValidId(data.firstApprovedByUid)) &&
+             (!('firstApprovedByName' in data) || data.firstApprovedByName == null || (data.firstApprovedByName is string && data.firstApprovedByName.size() <= 100)) &&
+             (!('targetUid' in data) || data.targetUid == null || isValidId(data.targetUid)) &&
+             (!('targetDisplayName' in data) || data.targetDisplayName == null || (data.targetDisplayName is string && data.targetDisplayName.size() <= 100)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidApprovalCreationTarget(data) {
+      let listDoc = get(/databases/$(database)/documents/lists/$(data.listId)).data;
+      let coupleDoc = get(/databases/$(database)/documents/couples/$(data.coupleId)).data;
+      return listDoc.isPrivate == false &&
+             ('coupleId' in listDoc) &&
+             listDoc.coupleId == data.coupleId &&
+             request.auth.uid in coupleDoc.memberUids &&
+             data.partnerUids == coupleDoc.memberUids &&
+             data.targetEmail != coupleDoc.partnerAEmail &&
+             data.targetEmail != coupleDoc.partnerBEmail;
+    }
+
+    function isValidAccessRequestTarget(data) {
+      let listDoc = get(/databases/$(database)/documents/lists/$(data.listId)).data;
+      let coupleDoc = get(/databases/$(database)/documents/couples/$(data.coupleId)).data;
+      return listDoc.isPrivate == false &&
+             ('coupleId' in listDoc) &&
+             listDoc.coupleId == data.coupleId &&
+             !(request.auth.uid in listDoc.memberUids) &&
+             !(request.auth.uid in coupleDoc.memberUids) &&
+             data.partnerUids == coupleDoc.memberUids &&
+             data.targetEmail != coupleDoc.partnerAEmail &&
+             data.targetEmail != coupleDoc.partnerBEmail;
+    }
+
+    function isValidShareLink(data, listId) {
+      return data.keys().hasAll([
+               'listId', 'ownerUid', 'ownerFirstName', 'listTitle',
+               'listIcon', 'listColorHex', 'shareable', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'listId', 'ownerUid', 'ownerFirstName', 'coupleId', 'partnerUids',
+               'listTitle', 'listIcon', 'listColorHex', 'shareable', 'updatedAt'
+             ]) &&
+             data.listId == listId &&
+             isValidId(data.ownerUid) &&
+             data.ownerFirstName is string && data.ownerFirstName.size() >= 1 && data.ownerFirstName.size() <= 60 &&
+             (!('coupleId' in data) || data.coupleId == null || isValidId(data.coupleId)) &&
+             (!('partnerUids' in data) || data.partnerUids == null || (data.partnerUids is list && data.partnerUids.size() == 2)) &&
+             data.listTitle is string && data.listTitle.size() >= 1 && data.listTitle.size() <= 100 &&
+             data.listIcon is string && data.listIcon.size() >= 1 && data.listIcon.size() <= 16 &&
+             isValidHexColor(data.listColorHex) &&
+             data.shareable == true &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidShareLinkParent(data, listId) {
+      let listDoc = get(/databases/$(database)/documents/lists/$(listId)).data;
+      return listDoc.isPrivate == false &&
+             isListPartner(listDoc) &&
+             data.ownerUid == listDoc.ownerUid &&
+             (
+               (
+                 ('coupleId' in listDoc) &&
+                 listDoc.coupleId != null &&
+                 ('coupleId' in data) &&
+                 data.coupleId == listDoc.coupleId &&
+                 ('partnerUids' in data) &&
+                 data.partnerUids == coupleMemberUidsOf(listDoc.coupleId)
+               ) ||
+               (
+                 (!('coupleId' in listDoc) || listDoc.coupleId == null) &&
+                 (!('coupleId' in data) || data.coupleId == null) &&
+                 (!('partnerUids' in data) || data.partnerUids == null)
+               )
+             );
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+               'type', 'coupleId', 'listId', 'listTitle',
+               'actorUid', 'actorName', 'read', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'type', 'coupleId', 'listId', 'listTitle', 'itemId', 'itemTitle', 'approvalId',
+               'actorUid', 'actorName', 'recipientUid', 'recipientEmail',
+               'targetEmail', 'read', 'createdAt', 'updatedAt'
+             ]) &&
+             data.type is string && data.type in [
+               'approval_requested',
+               'approval_approved',
+               'approval_rejected',
+               'collaborator_invited',
+               'member_removed',
+               'item_added',
+               'item_edited',
+               'item_completed',
+               'item_reassigned'
+             ] &&
+             isValidId(data.coupleId) &&
+             isValidId(data.listId) &&
+             data.listTitle is string && data.listTitle.size() >= 1 && data.listTitle.size() <= 100 &&
+             (!('itemId' in data) || data.itemId == null || isValidId(data.itemId)) &&
+             (!('itemTitle' in data) || data.itemTitle == null || (data.itemTitle is string && data.itemTitle.size() <= 200)) &&
+             (!('approvalId' in data) || data.approvalId == null || isValidId(data.approvalId)) &&
+             isValidId(data.actorUid) &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100 &&
+             (!('recipientUid' in data) || data.recipientUid == null || isValidId(data.recipientUid)) &&
+             (!('recipientEmail' in data) || data.recipientEmail == null || isValidEmail(data.recipientEmail)) &&
+             (('recipientUid' in data && data.recipientUid != null) || ('recipientEmail' in data && data.recipientEmail != null)) &&
+             (!('targetEmail' in data) || data.targetEmail == null || isValidEmail(data.targetEmail)) &&
+             data.read is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isNotificationRecipient(data) {
+      return isSignedIn() && (
+        (('recipientUid' in data) && data.recipientUid == request.auth.uid) ||
+        (hasVerifiedEmail() && ('recipientEmail' in data) && data.recipientEmail == request.auth.token.email.lower())
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{userId}: Strict owner-only read & write (zero PII leakage)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUser(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().uid == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUser(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'firstName', 'email', 'photoUrl',
+                         'userColorId', 'onboardingCompleted', 'coupleId', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // FCM device registration tokens (owner-only)
+      match /devices/{deviceId} {
+        allow read: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+        allow create, update: if isSignedIn() &&
+                                 isValidId(userId) &&
+                                 isValidId(deviceId) &&
+                                 request.auth.uid == userId &&
+                                 isValidDeviceToken(incoming());
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(deviceId) && request.auth.uid == userId;
+      }
+
+      // Per-user notification preferences (/users/{uid}/prefs/notifications, owner-only)
+      match /prefs/{prefId} {
+        allow read: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+        allow create, update: if isSignedIn() &&
+                                 isValidId(userId) &&
+                                 isValidId(prefId) &&
+                                 request.auth.uid == userId &&
+                                 isValidUserNotificationPrefs(incoming());
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(prefId) && request.auth.uid == userId;
+      }
+
+      // Personal categories before pairing (owner-only)
+      match /categories/{categoryId} {
+        allow read: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(categoryId) &&
+                         request.auth.uid == userId &&
+                         isValidCategory(incoming());
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(categoryId) &&
+                         request.auth.uid == userId &&
+                         isValidCategory(incoming()) &&
+                         incoming().createdAt == existing().createdAt;
+        allow delete: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(categoryId) &&
+                         request.auth.uid == userId;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /partnerInvites/{inviteId}: Scoped strictly to sender UID & recipient email
+    // -------------------------------------------------------------------------
+    match /partnerInvites/{inviteId} {
+      allow get: if isSignedIn() &&
+                    isValidId(inviteId) &&
+                    (
+                      resource.data.fromUid == request.auth.uid ||
+                      (hasVerifiedEmail() && resource.data.toEmail == request.auth.token.email.lower())
+                    );
+
+      allow list: if isSignedIn() &&
+                     (
+                       resource.data.fromUid == request.auth.uid ||
+                       (hasVerifiedEmail() && resource.data.toEmail == request.auth.token.email.lower())
+                     );
+
+      allow create: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       hasVerifiedEmail() &&
+                       isValidPartnerInvite(incoming()) &&
+                       incoming().fromUid == request.auth.uid &&
+                       incoming().fromEmail == request.auth.token.email.lower() &&
+                       incoming().toEmail != incoming().fromEmail &&
+                       incoming().status == 'PENDING' &&
+                       !('coupleId' in incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       isValidPartnerInvite(incoming()) &&
+                       existing().status == 'PENDING' &&
+                       incoming().fromUid == existing().fromUid &&
+                       incoming().fromEmail == existing().fromEmail &&
+                       incoming().toEmail == existing().toEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           existing().fromUid == request.auth.uid &&
+                           incoming().status == 'CANCELLED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         ) ||
+                         (
+                           hasVerifiedEmail() &&
+                           existing().toEmail == request.auth.token.email.lower() &&
+                           incoming().status == 'DECLINED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         ) ||
+                         (
+                           hasVerifiedEmail() &&
+                           existing().toEmail == request.auth.token.email.lower() &&
+                           incoming().status == 'ACCEPTED' &&
+                           incoming().coupleId is string &&
+                           isValidId(incoming().coupleId) &&
+                           existsAfter(/databases/$(database)/documents/couples/$(incoming().coupleId)) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'coupleId', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       existing().fromUid == request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // /couples/{coupleId}: Readable and updatable exclusively by its two members
+    // -------------------------------------------------------------------------
+    match /couples/{coupleId} {
+      allow get: if isSignedIn() &&
+                    isValidId(coupleId) &&
+                    request.auth.uid in resource.data.memberUids;
+
+      allow list: if isSignedIn() &&
+                     request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(coupleId) &&
+                       hasVerifiedEmail() &&
+                       isValidCouple(incoming()) &&
+                       incoming().partnerBUid == request.auth.uid &&
+                       incoming().partnerBEmail == request.auth.token.email.lower() &&
+                       exists(/databases/$(database)/documents/partnerInvites/$(incoming().inviteId)) &&
+                       get(/databases/$(database)/documents/partnerInvites/$(incoming().inviteId)).data.status == 'PENDING' &&
+                       get(/databases/$(database)/documents/partnerInvites/$(incoming().inviteId)).data.fromUid == incoming().partnerAUid &&
+                       get(/databases/$(database)/documents/partnerInvites/$(incoming().inviteId)).data.toEmail == request.auth.token.email.lower() &&
+                       getAfter(/databases/$(database)/documents/partnerInvites/$(incoming().inviteId)).data.status == 'ACCEPTED';
+
+      allow update: if isSignedIn() &&
+                       isValidId(coupleId) &&
+                       isValidCouple(incoming()) &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().memberUids == existing().memberUids &&
+                       incoming().partnerAUid == existing().partnerAUid &&
+                       incoming().partnerBUid == existing().partnerBUid &&
+                       incoming().inviteId == existing().inviteId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           request.auth.uid == existing().partnerAUid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'partnerAFirstName', 'partnerADisplayName',
+                             'partnerAPhotoUrl', 'partnerAColorId', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           request.auth.uid == existing().partnerBUid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'partnerBFirstName', 'partnerBDisplayName',
+                             'partnerBPhotoUrl', 'partnerBColorId', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(coupleId) &&
+                       request.auth.uid in existing().memberUids;
+
+      // /couples/{coupleId}/categories/{categoryId}: shared couple categories
+      match /categories/{categoryId} {
+        allow read: if isCoupleMember(coupleId);
+
+        allow create: if isCoupleMember(coupleId) &&
+                         isValidId(categoryId) &&
+                         isValidCategory(incoming());
+
+        allow update: if isCoupleMember(coupleId) &&
+                         isValidId(categoryId) &&
+                         isValidCategory(incoming()) &&
+                         incoming().createdAt == existing().createdAt;
+
+        allow delete: if isCoupleMember(coupleId) &&
+                         isValidId(categoryId);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /lists/{listId}:
+    // - Private lists: strictly owner-only, zero extra collaborators.
+    // - Shared lists: readable by all memberUids (partners + approved extra members).
+    // - Settings/pin/archive/delete: partners ONLY (extra members denied).
+    // - Privacy toggle: owner ONLY.
+    // - Adding an extra collaborator: ONLY via two-partner approved /approvals/{id}.
+    // - Removing an extra collaborator: either partner immediately (no approval needed).
+    // -------------------------------------------------------------------------
+    match /lists/{listId} {
+      allow get: if isValidId(listId) && canAccessListData(resource.data);
+
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(listId) &&
+                       isValidList(incoming()) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       hasNoExtraMembers(incoming()) &&
+                       (
+                         !('coupleId' in incoming()) ||
+                         incoming().coupleId == null ||
+                         isCoupleMember(incoming().coupleId)
+                       );
+
+      // Update 1: Any shared-list member (partner or extra collaborator) touches updatedAt when modifying items
+      allow update: if isValidId(listId) &&
+                       existing().isPrivate == false &&
+                       request.auth.uid in existing().memberUids &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      // Update 2: Couple partner (or private list owner) edits settings, toggles privacy (owner only),
+      // or immediately removes an extra collaborator (either partner, no approval needed)
+      allow update: if isValidId(listId) &&
+                       isListPartner(resource.data) &&
+                       isValidList(request.resource.data) &&
+                       request.resource.data.ownerUid == resource.data.ownerUid &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       (
+                         // Keeping membership, privacy, and coupleId unchanged while editing settings
+                         (
+                           request.resource.data.isPrivate == resource.data.isPrivate &&
+                           request.resource.data.memberUids == resource.data.memberUids &&
+                           sameExtraMembers(request.resource.data, resource.data) &&
+                           sameOptionalField(request.resource.data, resource.data, 'coupleId')
+                         ) ||
+                         // Owner toggling privacy or linking newly formed couple (zero extra members allowed on transition)
+                         (
+                           request.auth.uid == resource.data.ownerUid &&
+                           hasNoExtraMembers(request.resource.data) &&
+                           (!('coupleId' in request.resource.data) || request.resource.data.coupleId == null || isCoupleMember(request.resource.data.coupleId))
+                         ) ||
+                         // Either partner immediately removes an extra collaborator
+                         isPartnerRemovingExtraMemberBody()
+                       );
+
+      // Update 3: Approved extra collaborator atomically joins after BOTH partners approved
+      allow update: if isValidId(listId) &&
+                       isApprovedCollaboratorSelfJoin(listId);
+
+      // Only partners (or private list owner) can delete a list — extra collaborators DENIED
+      allow delete: if isValidId(listId) && isListPartner(existing());
+
+      // /lists/{listId}/items/{itemId}: Partners AND accepted extra collaborators can view & edit items
+      match /items/{itemId} {
+        allow read: if canAccessParentList(listId);
+
+        allow create: if canAccessParentList(listId) &&
+                         isValidId(itemId) &&
+                         isValidListItem(incoming()) &&
+                         incoming().createdByUid == request.auth.uid;
+
+        allow update: if canAccessParentList(listId) &&
+                         isValidId(itemId) &&
+                         isValidListItem(incoming()) &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().createdAt == existing().createdAt;
+
+        allow delete: if canAccessParentList(listId) &&
+                         isValidId(itemId);
+
+        // /lists/{listId}/items/{itemId}/reminders/{reminderId}:
+        // Readable & writable by all members of the parent list (partners + extra collaborators)
+        match /reminders/{reminderId} {
+          allow read: if canAccessParentList(listId);
+
+          allow create: if canAccessParentList(listId) &&
+                           isValidId(itemId) &&
+                           isValidId(reminderId) &&
+                           isValidItemReminder(incoming()) &&
+                           incoming().createdByUid == request.auth.uid &&
+                           incoming().listId == listId &&
+                           incoming().itemId == itemId;
+
+          allow update: if canAccessParentList(listId) &&
+                           isValidId(itemId) &&
+                           isValidId(reminderId) &&
+                           isValidItemReminder(incoming()) &&
+                           incoming().createdByUid == existing().createdByUid &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().listId == existing().listId &&
+                           incoming().itemId == existing().itemId;
+
+          allow delete: if canAccessParentList(listId) &&
+                           isValidId(itemId) &&
+                           isValidId(reminderId);
+        }
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /shareLinks/{listId}: Minimal share-link metadata for non-private lists.
+    // Single-document get ONLY (no collection listing). Never stores list items.
+    // Deleted automatically when a list becomes Private or is deleted.
+    // -------------------------------------------------------------------------
+    match /shareLinks/{listId} {
+      allow get: if isSignedIn() &&
+                    isValidId(listId) &&
+                    resource.data.shareable == true;
+
+      allow list: if false;
+
+      allow create, update: if isSignedIn() &&
+                               isValidId(listId) &&
+                               isValidShareLink(incoming(), listId) &&
+                               exists(/databases/$(database)/documents/lists/$(listId)) &&
+                               isValidShareLinkParent(incoming(), listId);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(listId) &&
+                       (
+                         existing().ownerUid == request.auth.uid ||
+                         (
+                           exists(/databases/$(database)/documents/lists/$(listId)) &&
+                           isListPartner(get(/databases/$(database)/documents/lists/$(listId)).data)
+                         )
+                       );
+    }
+
+    // -------------------------------------------------------------------------
+    // /approvals/{approvalId}: Two-sided partner approval for extra collaborators
+    // - addMember: One partner requests, the OTHER partner approves/rejects.
+    // - accessRequest: Link recipient requests access; BOTH distinct partners must approve.
+    // -------------------------------------------------------------------------
+    match /approvals/{approvalId} {
+      allow get: if isSignedIn() &&
+                    isValidId(approvalId) &&
+                    (
+                      request.auth.uid in resource.data.partnerUids ||
+                      (
+                        hasVerifiedEmail() &&
+                        resource.data.targetEmail == request.auth.token.email.lower() &&
+                        (
+                          resource.data.status in ['approved', 'accepted', 'declined'] ||
+                          (resource.data.type == 'accessRequest' && resource.data.requestedByUid == request.auth.uid)
+                        )
+                      )
+                    );
+
+      allow list: if isSignedIn() &&
+                     (
+                       request.auth.uid in resource.data.partnerUids ||
+                       (
+                         hasVerifiedEmail() &&
+                         resource.data.targetEmail == request.auth.token.email.lower() &&
+                         (
+                           resource.data.status in ['approved', 'accepted', 'declined'] ||
+                           (resource.data.type == 'accessRequest' && resource.data.requestedByUid == request.auth.uid)
+                         )
+                       )
+                     );
+
+      allow create: if isSignedIn() &&
+                       isValidId(approvalId) &&
+                       hasVerifiedEmail() &&
+                       isValidApproval(incoming()) &&
+                       incoming().approvedByUid == null &&
+                       (!('firstApprovedByUid' in incoming()) || incoming().firstApprovedByUid == null) &&
+                       incoming().requestedByUid == request.auth.uid &&
+                       incoming().requestedByEmail == request.auth.token.email.lower() &&
+                       exists(/databases/$(database)/documents/lists/$(incoming().listId)) &&
+                       exists(/databases/$(database)/documents/couples/$(incoming().coupleId)) &&
+                       (
+                         // Partner-initiated addMember request (Phase 4)
+                         (
+                           incoming().type == 'addMember' &&
+                           incoming().status == 'pending' &&
+                           incoming().targetEmail != incoming().requestedByEmail &&
+                           !('targetUid' in incoming()) &&
+                           isValidApprovalCreationTarget(incoming())
+                         ) ||
+                         // Link-recipient-initiated accessRequest (Phase 8 — requires BOTH partners to approve)
+                         (
+                           incoming().type == 'accessRequest' &&
+                           incoming().status == 'awaiting_partners' &&
+                           incoming().targetEmail == incoming().requestedByEmail &&
+                           ('targetUid' in incoming()) &&
+                           incoming().targetUid == request.auth.uid &&
+                           isValidAccessRequestTarget(incoming())
+                         )
+                       );
+
+      // Update 1: Partner actions on partner-initiated addMember requests
+      allow update: if isSignedIn() &&
+                       isValidId(approvalId) &&
+                       existing().type == 'addMember' &&
+                       existing().status == 'pending' &&
+                       request.auth.uid in existing().partnerUids &&
+                       incoming().type == existing().type &&
+                       incoming().listId == existing().listId &&
+                       incoming().coupleId == existing().coupleId &&
+                       incoming().partnerUids == existing().partnerUids &&
+                       incoming().targetEmail == existing().targetEmail &&
+                       incoming().requestedByUid == existing().requestedByUid &&
+                       incoming().requestedByEmail == existing().requestedByEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidApproval(incoming()) &&
+                       (
+                         (
+                           request.auth.uid != existing().requestedByUid &&
+                           incoming().status == 'approved' &&
+                           incoming().approvedByUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'approvedByUid', 'approvedByName', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           request.auth.uid != existing().requestedByUid &&
+                           incoming().status == 'rejected' &&
+                           incoming().approvedByUid == null &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'approvedByName', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           request.auth.uid == existing().requestedByUid &&
+                           incoming().status == 'cancelled' &&
+                           incoming().approvedByUid == null &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      // Update 2: Partner two-sided approvals/rejections on link-recipient accessRequests
+      allow update: if isSignedIn() &&
+                       isValidId(approvalId) &&
+                       existing().type == 'accessRequest' &&
+                       request.auth.uid in existing().partnerUids &&
+                       incoming().type == existing().type &&
+                       incoming().listId == existing().listId &&
+                       incoming().coupleId == existing().coupleId &&
+                       incoming().partnerUids == existing().partnerUids &&
+                       incoming().targetEmail == existing().targetEmail &&
+                       incoming().requestedByUid == existing().requestedByUid &&
+                       incoming().requestedByEmail == existing().requestedByEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidApproval(incoming()) &&
+                       (
+                         // 1st partner approves -> status becomes 'pending' for 2nd partner
+                         (
+                           existing().status == 'awaiting_partners' &&
+                           incoming().status == 'pending' &&
+                           incoming().approvedByUid == null &&
+                           ('firstApprovedByUid' in incoming()) &&
+                           incoming().firstApprovedByUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'firstApprovedByUid', 'firstApprovedByName', 'updatedAt'
+                           ])
+                         ) ||
+                         // Either partner rejects while awaiting_partners
+                         (
+                           existing().status == 'awaiting_partners' &&
+                           incoming().status == 'rejected' &&
+                           incoming().approvedByUid == null &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'approvedByName', 'updatedAt'
+                           ])
+                         ) ||
+                         // 2nd DISTINCT partner approves -> status becomes 'approved'
+                         (
+                           existing().status == 'pending' &&
+                           ('firstApprovedByUid' in existing()) &&
+                           existing().firstApprovedByUid is string &&
+                           request.auth.uid != existing().firstApprovedByUid &&
+                           incoming().firstApprovedByUid == existing().firstApprovedByUid &&
+                           incoming().status == 'approved' &&
+                           incoming().approvedByUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'approvedByUid', 'approvedByName', 'updatedAt'
+                           ])
+                         ) ||
+                         // 2nd DISTINCT partner rejects while pending
+                         (
+                           existing().status == 'pending' &&
+                           ('firstApprovedByUid' in existing()) &&
+                           existing().firstApprovedByUid is string &&
+                           request.auth.uid != existing().firstApprovedByUid &&
+                           incoming().status == 'rejected' &&
+                           incoming().approvedByUid == null &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'approvedByName', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      // Update 3: Target user accepts/declines an approved invite, or cancels own accessRequest
+      allow update: if isSignedIn() &&
+                       isValidId(approvalId) &&
+                       hasVerifiedEmail() &&
+                       existing().targetEmail == request.auth.token.email.lower() &&
+                       incoming().type == existing().type &&
+                       incoming().listId == existing().listId &&
+                       incoming().coupleId == existing().coupleId &&
+                       incoming().partnerUids == existing().partnerUids &&
+                       incoming().targetEmail == existing().targetEmail &&
+                       incoming().requestedByUid == existing().requestedByUid &&
+                       incoming().requestedByEmail == existing().requestedByEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidApproval(incoming()) &&
+                       (
+                         // Target accepts after BOTH distinct partners approved & atomically joins list
+                         (
+                           existing().status == 'approved' &&
+                           existing().approvedByUid is string &&
+                           (
+                             (existing().type == 'addMember' && existing().approvedByUid != existing().requestedByUid) ||
+                             (
+                               existing().type == 'accessRequest' &&
+                               ('firstApprovedByUid' in existing()) &&
+                               existing().firstApprovedByUid is string &&
+                               existing().approvedByUid != existing().firstApprovedByUid
+                             )
+                           ) &&
+                           incoming().status == 'accepted' &&
+                           incoming().approvedByUid == existing().approvedByUid &&
+                           incoming().targetUid == request.auth.uid &&
+                           existsAfter(/databases/$(database)/documents/lists/$(existing().listId)) &&
+                           request.auth.uid in getAfter(/databases/$(database)/documents/lists/$(existing().listId)).data.memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'targetUid', 'targetDisplayName', 'updatedAt'
+                           ])
+                         ) ||
+                         // Target declines approved invitation
+                         (
+                           existing().status == 'approved' &&
+                           incoming().status == 'declined' &&
+                           incoming().approvedByUid == existing().approvedByUid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'updatedAt'
+                           ])
+                         ) ||
+                         // Access requester cancels own pending accessRequest
+                         (
+                           existing().type == 'accessRequest' &&
+                           existing().status in ['awaiting_partners', 'pending'] &&
+                           request.auth.uid == existing().requestedByUid &&
+                           incoming().status == 'cancelled' &&
+                           incoming().approvedByUid == null &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /notifications/{notificationId}: Scoped strictly to recipient & valid actors
+    // -------------------------------------------------------------------------
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isNotificationRecipient(resource.data);
+      allow list: if isNotificationRecipient(resource.data);
+
+      allow create: if isSignedIn() &&
+                       isValidId(notificationId) &&
+                       isValidNotification(incoming()) &&
+                       incoming().actorUid == request.auth.uid &&
+                       incoming().read == false &&
+                       exists(/databases/$(database)/documents/lists/$(incoming().listId)) &&
+                       get(/databases/$(database)/documents/lists/$(incoming().listId)).data.coupleId == incoming().coupleId &&
+                       (
+                         isCoupleMember(incoming().coupleId) ||
+                         (
+                           incoming().type in ['item_added', 'item_edited', 'item_completed', 'item_reassigned'] &&
+                           request.auth.uid in get(/databases/$(database)/documents/lists/$(incoming().listId)).data.memberUids &&
+                           ('recipientUid' in incoming()) &&
+                           incoming().recipientUid in get(/databases/$(database)/documents/lists/$(incoming().listId)).data.memberUids
+                         ) ||
+                         (
+                           incoming().type == 'approval_requested' &&
+                           ('approvalId' in incoming()) &&
+                           isValidId(incoming().approvalId) &&
+                           exists(/databases/$(database)/documents/approvals/$(incoming().approvalId)) &&
+                           get(/databases/$(database)/documents/approvals/$(incoming().approvalId)).data.type == 'accessRequest' &&
+                           get(/databases/$(database)/documents/approvals/$(incoming().approvalId)).data.requestedByUid == request.auth.uid &&
+                           get(/databases/$(database)/documents/approvals/$(incoming().approvalId)).data.listId == incoming().listId &&
+                           get(/databases/$(database)/documents/approvals/$(incoming().approvalId)).data.coupleId == incoming().coupleId &&
+                           ('recipientUid' in incoming()) &&
+                           incoming().recipientUid in coupleMemberUidsOf(incoming().coupleId)
+                         )
+                       );
+
+      allow update: if isValidId(notificationId) &&
+                       isNotificationRecipient(existing()) &&
+                       isValidNotification(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+
+      allow delete: if isValidId(notificationId) && isNotificationRecipient(existing());
+    }
+  }
+}
