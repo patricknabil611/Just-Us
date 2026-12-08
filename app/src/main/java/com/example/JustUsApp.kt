@@ -1,9 +1,14 @@
 package com.example
 
 import android.Manifest
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Build
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -67,11 +72,13 @@ import com.example.notifications.LocalReminderStore
 import com.example.security.AppLockStatusMirror
 import com.example.security.AppLockViewModel
 import com.example.security.BiometricAuthManager
+import com.example.data.model.AppMode
 import com.example.ui.navigation.JustUsNavShell
 import com.example.ui.screens.auth.AuthScreen
 import com.example.ui.screens.lists.ListsViewModel
 import com.example.ui.screens.lock.AppLockScreen
 import com.example.ui.screens.lock.PrivacyRecentsCurtain
+import com.example.ui.screens.onboarding.ModeSelectorScreen
 import com.example.ui.screens.onboarding.OnboardingScreen
 import com.example.ui.screens.reminders.RemindersViewModel
 import com.example.ui.screens.requests.ApprovalsViewModel
@@ -92,6 +99,12 @@ private enum class RootStage {
     SPLASH,
     AUTH,
     AUTHENTICATED,
+}
+
+private enum class PostAuthStage {
+    MODE_SELECTOR,
+    ONBOARDING,
+    HOME,
 }
 
 /**
@@ -140,19 +153,38 @@ fun JustUsApp(
     val isArabic = resolvedLocale.language.equals("ar", ignoreCase = true)
     val layoutDirection = if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
 
-    val localizedContext = remember(baseContext, resolvedLocale) {
-        val updatedConfig = Configuration(baseContext.resources.configuration).apply {
-            setLocale(resolvedLocale)
-            setLayoutDirection(resolvedLocale)
+    val localizedContext = remember(baseContext, preferences.language, resolvedLocale) {
+        if (preferences.language == AppLanguage.SYSTEM) {
+            baseContext
+        } else {
+            val updatedConfig = Configuration(baseContext.resources.configuration).apply {
+                setLocale(resolvedLocale)
+                setLayoutDirection(resolvedLocale)
+            }
+            LocalizedContextWrapper(
+                base = baseContext,
+                localizedResourcesContext = baseContext.createConfigurationContext(updatedConfig),
+            )
         }
-        baseContext.createConfigurationContext(updatedConfig)
     }
 
-    CompositionLocalProvider(
-        LocalContext provides localizedContext,
-        LocalConfiguration provides localizedContext.resources.configuration,
-        LocalLayoutDirection provides layoutDirection,
-    ) {
+    // Capture host Activity owners BEFORE overriding LocalContext so rememberLauncherForActivityResult
+    // and BackHandler always resolve MainActivity cleanly across all screens and locales.
+    val activityResultRegistryOwner = LocalActivityResultRegistryOwner.current
+    val onBackPressedDispatcherOwner = LocalOnBackPressedDispatcherOwner.current
+    val providedLocals = buildList {
+        add(LocalContext provides localizedContext)
+        add(LocalConfiguration provides localizedContext.resources.configuration)
+        add(LocalLayoutDirection provides layoutDirection)
+        if (activityResultRegistryOwner != null) {
+            add(LocalActivityResultRegistryOwner provides activityResultRegistryOwner)
+        }
+        if (onBackPressedDispatcherOwner != null) {
+            add(LocalOnBackPressedDispatcherOwner provides onBackPressedDispatcherOwner)
+        }
+    }
+
+    CompositionLocalProvider(*providedLocals.toTypedArray()) {
         JustUsTheme(
             themeMode = preferences.themeMode,
             dynamicColor = preferences.dynamicColor,
@@ -194,17 +226,20 @@ private fun JustUsRootRouter(
 
     // Attempt silent auto-sign-in during the short logo reveal if not already signed in
     LaunchedEffect(Unit) {
-        if (auth.currentUser == null) {
-            val activity = view.context.findActivity()
-            if (activity != null) {
-                GoogleAuthHelper.attemptAutoSignIn(
-                    activity = activity,
-                    credentialManager = CredentialManager.create(activity),
-                    auth = auth,
-                )
+        try {
+            if (auth.currentUser == null) {
+                val activity = view.context.findActivity()
+                if (activity != null) {
+                    GoogleAuthHelper.attemptAutoSignIn(
+                        activity = activity,
+                        credentialManager = CredentialManager.create(activity),
+                        auth = auth,
+                    )
+                }
             }
+        } finally {
+            autoSignInChecked = true
         }
-        autoSignInChecked = true
     }
 
     val stage = when {
@@ -342,6 +377,8 @@ private fun AuthenticatedSessionRoot(
                     firebaseUser = firebaseUser,
                     userRepository = UserRepository(db),
                     coupleRepository = CoupleRepository(db),
+                    listsRepository = ListsRepository(db),
+                    notificationsRepository = NotificationsRepository(db),
                 )
             }
         },
@@ -483,65 +520,101 @@ private fun AuthenticatedSessionRoot(
         }
         is UiState.Success -> {
             val data = state.data
+            LaunchedEffect(data.profile.mode) {
+                if (data.profile.hasExplicitMode()) {
+                    settingsViewModel.setCachedAppMode(data.profile.resolvedMode())
+                }
+            }
+            val postAuthStage = when {
+                !data.profile.hasExplicitMode() -> PostAuthStage.MODE_SELECTOR
+                !data.profile.onboardingCompleted -> PostAuthStage.ONBOARDING
+                else -> PostAuthStage.HOME
+            }
             AnimatedContent(
-                targetState = data.profile.onboardingCompleted,
+                targetState = postAuthStage,
                 transitionSpec = {
                     JustUsMotion.fadeThroughEnter(reduceMotion) togetherWith
                         JustUsMotion.fadeThroughExit(reduceMotion)
                 },
-                label = "onboarding_to_home_transition",
-            ) { onboardingDone ->
-                if (!onboardingDone) {
-                    OnboardingScreen(
-                        userProfile = data.profile,
-                        isSaving = actionState.isCompletingOnboarding,
-                        errorMessage = actionState.onboardingError,
-                        onComplete = sessionViewModel::completeOnboarding,
-                    )
-                } else {
-                    // Request Android 13+ notification permission once signed in and onboarded
-                    LaunchedEffect(uid) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            val granted = ContextCompat.checkSelfPermission(
-                                localizedContext,
-                                Manifest.permission.POST_NOTIFICATIONS,
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (!granted) {
-                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                label = "post_auth_stage_transition",
+            ) { stage ->
+                when (stage) {
+                    PostAuthStage.MODE_SELECTOR -> {
+                        ModeSelectorScreen(
+                            initialMode = AppMode.PARTNER,
+                            isSaving = actionState.isSavingMode,
+                            errorMessage = actionState.modeError,
+                            onContinue = { chosenMode ->
+                                settingsViewModel.setCachedAppMode(chosenMode)
+                                sessionViewModel.selectInitialMode(chosenMode)
+                            },
+                        )
+                    }
+                    PostAuthStage.ONBOARDING -> {
+                        OnboardingScreen(
+                            userProfile = data.profile,
+                            isSaving = actionState.isCompletingOnboarding,
+                            errorMessage = actionState.onboardingError,
+                            onComplete = sessionViewModel::completeOnboarding,
+                        )
+                    }
+                    PostAuthStage.HOME -> {
+                        // Request Android 13+ notification permission once signed in and onboarded
+                        LaunchedEffect(uid) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    localizedContext,
+                                    Manifest.permission.POST_NOTIFICATIONS,
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (!granted) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
                             }
                         }
-                    }
 
-                    // Quiet automatic check on app open (at most once every 12 hours) once unlocked
-                    LaunchedEffect(
-                        isAppLocked,
-                        preferences.autoCheckUpdatesOnOpen,
-                        preferences.lastUpdateCheckAtMillis,
-                    ) {
-                        if (!isAppLocked) {
-                            updaterViewModel.maybeAutoCheckOnAppOpen(preferences)
+                        // Quiet automatic check on app open (at most once every 12 hours) once unlocked
+                        LaunchedEffect(
+                            isAppLocked,
+                            preferences.autoCheckUpdatesOnOpen,
+                            preferences.lastUpdateCheckAtMillis,
+                        ) {
+                            if (!isAppLocked) {
+                                updaterViewModel.maybeAutoCheckOnAppOpen(preferences)
+                            }
                         }
-                    }
 
-                    JustUsNavShell(
-                        sessionData = data,
-                        actionState = actionState,
-                        sessionViewModel = sessionViewModel,
-                        listsViewModel = listsViewModel,
-                        remindersViewModel = remindersViewModel,
-                        approvalsViewModel = approvalsViewModel,
-                        settingsViewModel = settingsViewModel,
-                        updaterViewModel = updaterViewModel,
-                        appLockViewModel = appLockViewModel,
-                        preferences = preferences,
-                        isAppLocked = isAppLocked,
-                        activeRefreshRateHz = activeRefreshRateHz,
-                        pendingDeepLink = pendingDeepLink,
-                        onConsumeDeepLink = onConsumeDeepLink,
-                        onSignOut = onSignOut,
-                    )
+                        JustUsNavShell(
+                            sessionData = data,
+                            actionState = actionState,
+                            sessionViewModel = sessionViewModel,
+                            listsViewModel = listsViewModel,
+                            remindersViewModel = remindersViewModel,
+                            approvalsViewModel = approvalsViewModel,
+                            settingsViewModel = settingsViewModel,
+                            updaterViewModel = updaterViewModel,
+                            appLockViewModel = appLockViewModel,
+                            preferences = preferences,
+                            isAppLocked = isAppLocked,
+                            activeRefreshRateHz = activeRefreshRateHz,
+                            pendingDeepLink = pendingDeepLink,
+                            onConsumeDeepLink = onConsumeDeepLink,
+                            onSignOut = onSignOut,
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/**
+ * Wraps the host Activity context so Activity capabilities (startActivity, theme, window,
+ * ActivityResultRegistryOwner, OnBackPressedDispatcherOwner, and findActivity()) stay intact
+ * while getResources() serves the overridden English/Arabic locale configuration.
+ */
+internal class LocalizedContextWrapper(
+    base: Context,
+    private val localizedResourcesContext: Context,
+) : ContextWrapper(base) {
+    override fun getResources(): Resources = localizedResourcesContext.resources
 }

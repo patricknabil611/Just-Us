@@ -1,6 +1,7 @@
 package com.example.data.preferences
 
 import androidx.compose.runtime.Immutable
+import com.example.data.model.AppMode
 
 /**
  * Light / dark theme preference. Defaults to following the system theme.
@@ -74,4 +75,5 @@ data class UserPreferences(
     val dailyBackgroundUpdateCheck: Boolean = false,
     val lastUpdateCheckAtMillis: Long = 0L,
     val lastNotifiedUpdateTag: String = "",
+    val cachedAppMode: AppMode? = null,
 )

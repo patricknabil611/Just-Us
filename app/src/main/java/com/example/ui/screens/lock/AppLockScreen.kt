@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.core.motion.JustUsMotion
 import com.example.core.motion.LocalReduceMotion
 import com.example.security.AppLockUiState
 import com.example.security.LockFeedbackKind
@@ -395,38 +396,59 @@ fun AnimatedFingerprintBadge(
         else -> accentColor
     }
 
-    val animatedContainer by animateColorAsState(targetContainer, label = "fp_container")
-    val animatedContent by animateColorAsState(targetContent, label = "fp_content")
-    val animatedRing by animateColorAsState(targetRing, label = "fp_ring")
+    val animatedContainer by animateColorAsState(
+        targetValue = targetContainer,
+        animationSpec = JustUsMotion.fastTween(reduceMotion),
+        label = "fp_container",
+    )
+    val animatedContent by animateColorAsState(
+        targetValue = targetContent,
+        animationSpec = JustUsMotion.fastTween(reduceMotion),
+        label = "fp_content",
+    )
+    val animatedRing by animateColorAsState(
+        targetValue = targetRing,
+        animationSpec = JustUsMotion.fastTween(reduceMotion),
+        label = "fp_ring",
+    )
 
-    val infiniteTransition = rememberInfiniteTransition(label = "fingerprint_pulse")
-    val outerScale by infiniteTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = if (reduceMotion) 1.0f else 1.24f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "fp_outer_scale",
-    )
-    val outerAlpha by infiniteTransition.animateFloat(
-        initialValue = if (reduceMotion) 0.14f else 0.34f,
-        targetValue = if (reduceMotion) 0.14f else 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "fp_outer_alpha",
-    )
-    val innerPulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.98f,
-        targetValue = if (reduceMotion) 1.0f else 1.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "fp_inner_scale",
-    )
+    val outerScale: Float
+    val outerAlpha: Float
+    val innerPulseScale: Float
+    if (reduceMotion) {
+        outerScale = 1.0f
+        outerAlpha = 0.14f
+        innerPulseScale = 1.0f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "fingerprint_pulse")
+        outerScale = infiniteTransition.animateFloat(
+            initialValue = 1.0f,
+            targetValue = 1.24f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "fp_outer_scale",
+        ).value
+        outerAlpha = infiniteTransition.animateFloat(
+            initialValue = 0.34f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "fp_outer_alpha",
+        ).value
+        innerPulseScale = infiniteTransition.animateFloat(
+            initialValue = 0.98f,
+            targetValue = 1.05f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "fp_inner_scale",
+        ).value
+    }
 
     Box(
         modifier = modifier.size(136.dp),

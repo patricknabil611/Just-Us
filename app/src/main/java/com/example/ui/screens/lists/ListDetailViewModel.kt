@@ -8,9 +8,11 @@ import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.core.ui.UiState
 import com.example.data.firebase.unwrapFirestoreError
+import com.example.data.model.AppMode
 import com.example.data.model.CollaboratorApproval
 import com.example.data.model.Couple
 import com.example.data.model.ItemPriority
+import com.example.data.model.ListInvite
 import com.example.data.model.ListItem
 import com.example.data.model.NotificationType
 import com.example.data.model.ShareLinkMetadata
@@ -22,6 +24,7 @@ import com.example.data.repository.NotificationsRepository
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,6 +35,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,6 +48,7 @@ data class ListDetailData(
     val accessDenied: Boolean = false,
     val shareLinkMetadata: ShareLinkMetadata? = null,
     val existingAccessRequest: CollaboratorApproval? = null,
+    val soloInvites: List<ListInvite> = emptyList(),
 )
 
 @Immutable
@@ -51,11 +56,16 @@ data class DetailSnackbarEvent(
     val id: Long = System.nanoTime(),
     @StringRes val messageRes: Int,
     val deletedItemToUndo: ListItem? = null,
+    val parentItemToMarkDone: ListItem? = null,
+    val formatArg: Int? = null,
 )
 
 @Immutable
 data class ListDetailActionState(
-    val isDoneSectionExpanded: Boolean = true,
+    val isDoneSectionExpanded: Boolean = false,
+    val activeFilter: TonalNotesFilter = TonalNotesFilter.ALL,
+    val activeSort: TonalNotesSort = TonalNotesSort.MANUAL,
+    val canUndoToolbarEdit: Boolean = false,
     val editingItem: ListItem? = null,
     val isListSettingsOpen: Boolean = false,
     val isSaving: Boolean = false,
@@ -85,11 +95,14 @@ class ListDetailViewModel(
     private val _actionState = MutableStateFlow(ListDetailActionState())
     val actionState: StateFlow<ListDetailActionState> = _actionState.asStateFlow()
 
+    private val undoStack = ArrayDeque<TonalUndoSnapshot>()
     private val retryTrigger = MutableStateFlow(0)
 
     private val myAccessRequestFlow = approvalsRepository
         ?.observeMyAccessRequestForList(listId, currentUserId, currentUserEmail)
         ?: flowOf(null)
+
+    private val soloInvitesFlow = listsRepository.observeListInvites(listId, currentUserId)
 
     val detailState: StateFlow<UiState<ListDetailData>> = retryTrigger.flatMapLatest {
         combine(
@@ -148,6 +161,14 @@ class ListDetailViewModel(
                     state
                 }
             }
+            .combine(soloInvitesFlow) { state, invites ->
+                if (state is UiState.Success && !state.data.accessDenied && state.data.list?.isSoloList() == true) {
+                    UiState.Success(state.data.copy(soloInvites = invites))
+                } else {
+                    state
+                }
+            }
+            .flowOn(Dispatchers.Default)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -156,6 +177,14 @@ class ListDetailViewModel(
 
     fun toggleDoneSectionExpanded() {
         _actionState.update { it.copy(isDoneSectionExpanded = !it.isDoneSectionExpanded) }
+    }
+
+    fun setFilter(filter: TonalNotesFilter) {
+        _actionState.update { it.copy(activeFilter = filter) }
+    }
+
+    fun setSort(sort: TonalNotesSort) {
+        _actionState.update { it.copy(activeSort = sort) }
     }
 
     fun openItemEditor(item: ListItem) {
@@ -172,6 +201,291 @@ class ListDetailViewModel(
 
     fun dismissListSettings() {
         _actionState.update { it.copy(isListSettingsOpen = false) }
+    }
+
+    private fun pushUndoSnapshot(previous: ListItem) {
+        if (previous.id.isBlank()) return
+        if (undoStack.size >= MAX_UNDO_HISTORY) {
+            undoStack.removeFirst()
+        }
+        undoStack.addLast(TonalUndoSnapshot(itemId = previous.id, previousItem = previous))
+        _actionState.update { it.copy(canUndoToolbarEdit = undoStack.isNotEmpty()) }
+    }
+
+    fun renameListInline(existing: SharedList, newTitle: String, couple: Couple?) {
+        val clean = newTitle.trim().take(100)
+        if (clean.isEmpty() || clean == existing.title.trim()) return
+        viewModelScope.launch {
+            val result = listsRepository.updateListTitle(existing.id, clean)
+            if (result.isSuccess) {
+                if (!existing.isPrivate) {
+                    val effectiveCouple = if (existing.isSoloList()) null else couple
+                    val ownerName = resolveOwnerFirstName(existing.ownerUid, effectiveCouple)
+                    listsRepository.upsertShareLinkMetadata(
+                        list = existing.copy(title = clean),
+                        ownerFirstName = ownerName,
+                        couple = effectiveCouple,
+                        ownerMode = if (existing.isSoloList()) AppMode.SOLO else AppMode.PARTNER,
+                    )
+                }
+            } else {
+                _actionState.update {
+                    it.copy(snackbarEvent = DetailSnackbarEvent(messageRes = R.string.state_error_title))
+                }
+            }
+        }
+    }
+
+    fun addItemInline(
+        title: String,
+        assignedToUids: List<String>,
+        parentId: String? = null,
+        insertAfterItemId: String? = null,
+        dueDate: Timestamp? = null,
+        onCreated: (String) -> Unit = {},
+    ) {
+        val clean = title.trim().take(200)
+        if (clean.isEmpty()) return
+        val detail = (detailState.value as? UiState.Success)?.data
+        val currentActive = detail?.activeItems.orEmpty()
+        val sortOrder = if (insertAfterItemId != null) {
+            val idx = currentActive.indexOfFirst { it.id == insertAfterItemId }
+            if (idx >= 0) {
+                TonalNotesHelpers.computeInsertSortOrder(
+                    orderedActiveItems = currentActive,
+                    afterIndex = idx,
+                    step = ListsRepository.SORT_ORDER_STEP,
+                )
+            } else {
+                (currentActive.maxOfOrNull { it.sortOrder } ?: 0L) + ListsRepository.SORT_ORDER_STEP
+            }
+        } else {
+            (currentActive.maxOfOrNull { it.sortOrder } ?: 0L) + ListsRepository.SORT_ORDER_STEP
+        }
+        val notes = TonalNotesHelpers.withParentId("", parentId)
+
+        viewModelScope.launch {
+            val result = listsRepository.addItem(
+                listId = listId,
+                title = clean,
+                notes = notes,
+                dueDate = dueDate,
+                hasDueTime = false,
+                assignedToUids = assignedToUids,
+                sortOrder = sortOrder,
+            )
+            if (result.isFailure) {
+                _actionState.update {
+                    it.copy(snackbarEvent = DetailSnackbarEvent(messageRes = R.string.state_error_title))
+                }
+            } else {
+                val createdId = result.getOrNull().orEmpty()
+                if (createdId.isNotBlank()) {
+                    onCreated(createdId)
+                    val list = detail?.list
+                    if (list != null && notificationsRepository != null) {
+                        notificationsRepository.emitItemActivityNotifications(
+                            list = list,
+                            item = null,
+                            itemId = createdId,
+                            itemTitle = clean,
+                            type = NotificationType.ITEM_ADDED,
+                            actorUid = currentUserId,
+                            actorName = actorNameProvider(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun addPastedItems(
+        titles: List<String>,
+        assignedToUids: List<String>,
+        parentId: String? = null,
+    ) {
+        val cleanTitles = titles.mapNotNull { it.trim().take(200).takeIf(String::isNotEmpty) }
+        if (cleanTitles.isEmpty()) return
+        val detail = (detailState.value as? UiState.Success)?.data
+        val currentActive = detail?.activeItems.orEmpty()
+        val startSort = (currentActive.maxOfOrNull { it.sortOrder } ?: 0L) + ListsRepository.SORT_ORDER_STEP
+        val encodedNotes = TonalNotesHelpers.withParentId("", parentId)
+
+        viewModelScope.launch {
+            val result = listsRepository.addItemsBatch(
+                listId = listId,
+                titles = cleanTitles,
+                assignedToUids = assignedToUids,
+                notes = encodedNotes,
+                startingSortOrder = startSort,
+            )
+            if (result.isFailure) {
+                _actionState.update {
+                    it.copy(snackbarEvent = DetailSnackbarEvent(messageRes = R.string.state_error_title))
+                }
+            }
+        }
+    }
+
+    fun updateItemInlineTitle(item: ListItem, newTitle: String) {
+        val clean = newTitle.trim().take(200)
+        if (clean.isEmpty() || clean == item.title.trim()) return
+        pushUndoSnapshot(item)
+        viewModelScope.launch {
+            val result = listsRepository.updateItem(
+                listId = listId,
+                itemId = item.id,
+                title = clean,
+                notes = item.notes,
+                dueDate = item.dueDate,
+                hasDueTime = item.hasDueTime,
+                assignedToUids = item.assignedToUids,
+                priority = item.resolvedPriority(),
+            )
+            if (result.isFailure) {
+                _actionState.update {
+                    it.copy(snackbarEvent = DetailSnackbarEvent(messageRes = R.string.state_error_title))
+                }
+            }
+        }
+    }
+
+    fun updateItemAssignee(item: ListItem, assignedToUids: List<String>) {
+        if (item.assignedToUids.toSet() == assignedToUids.toSet()) return
+        pushUndoSnapshot(item)
+        val detail = (detailState.value as? UiState.Success)?.data
+        viewModelScope.launch {
+            val result = listsRepository.updateItem(
+                listId = listId,
+                itemId = item.id,
+                title = item.title,
+                notes = item.notes,
+                dueDate = item.dueDate,
+                hasDueTime = item.hasDueTime,
+                assignedToUids = assignedToUids,
+                priority = item.resolvedPriority(),
+            )
+            if (result.isSuccess && notificationsRepository != null) {
+                val list = detail?.list
+                if (list != null) {
+                    notificationsRepository.emitItemActivityNotifications(
+                        list = list,
+                        item = item,
+                        itemId = item.id,
+                        itemTitle = item.title,
+                        type = NotificationType.ITEM_REASSIGNED,
+                        actorUid = currentUserId,
+                        actorName = actorNameProvider(),
+                    )
+                }
+            } else if (result.isFailure) {
+                _actionState.update {
+                    it.copy(snackbarEvent = DetailSnackbarEvent(messageRes = R.string.state_error_title))
+                }
+            }
+        }
+    }
+
+    fun updateItemDueDate(item: ListItem, dueDate: Timestamp?) {
+        if (item.dueDate?.seconds == dueDate?.seconds) return
+        pushUndoSnapshot(item)
+        viewModelScope.launch {
+            val result = listsRepository.updateItem(
+                listId = listId,
+                itemId = item.id,
+                title = item.title,
+                notes = item.notes,
+                dueDate = dueDate,
+                hasDueTime = false,
+                assignedToUids = item.assignedToUids,
+                priority = item.resolvedPriority(),
+            )
+            if (result.isFailure) {
+                _actionState.update {
+                    it.copy(snackbarEvent = DetailSnackbarEvent(messageRes = R.string.state_error_title))
+                }
+            }
+        }
+    }
+
+    fun setItemParent(item: ListItem, targetParentId: String?) {
+        val currentParentId = TonalNotesHelpers.extractParentId(item.notes)
+        if (currentParentId == targetParentId) return
+        pushUndoSnapshot(item)
+        val updatedNotes = TonalNotesHelpers.withParentId(item.notes, targetParentId)
+        viewModelScope.launch {
+            val result = listsRepository.updateItem(
+                listId = listId,
+                itemId = item.id,
+                title = item.title,
+                notes = updatedNotes,
+                dueDate = item.dueDate,
+                hasDueTime = item.hasDueTime,
+                assignedToUids = item.assignedToUids,
+                priority = item.resolvedPriority(),
+            )
+            if (result.isFailure) {
+                _actionState.update {
+                    it.copy(snackbarEvent = DetailSnackbarEvent(messageRes = R.string.state_error_title))
+                }
+            }
+        }
+    }
+
+    fun undoLastToolbarEdit() {
+        val snapshot = undoStack.removeLastOrNull() ?: return
+        _actionState.update { it.copy(canUndoToolbarEdit = undoStack.isNotEmpty()) }
+        val prev = snapshot.previousItem
+        viewModelScope.launch {
+            val result = listsRepository.updateItem(
+                listId = listId,
+                itemId = prev.id,
+                title = prev.title,
+                notes = prev.notes,
+                dueDate = prev.dueDate,
+                hasDueTime = prev.hasDueTime,
+                assignedToUids = prev.assignedToUids,
+                priority = prev.resolvedPriority(),
+            )
+            if (result.isFailure) {
+                _actionState.update {
+                    it.copy(snackbarEvent = DetailSnackbarEvent(messageRes = R.string.state_error_title))
+                }
+            }
+        }
+    }
+
+    fun uncheckAllCompleted() {
+        val detail = (detailState.value as? UiState.Success)?.data ?: return
+        val ids = detail.completedItems.map { it.id }
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val result = listsRepository.uncheckItemsBatch(listId = listId, itemIds = ids)
+            _actionState.update { state ->
+                state.copy(
+                    snackbarEvent = DetailSnackbarEvent(
+                        messageRes = if (result.isSuccess) R.string.tonal_uncheck_all_done else R.string.state_error_title,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun deleteAllCompleted() {
+        val detail = (detailState.value as? UiState.Success)?.data ?: return
+        val ids = detail.completedItems.map { it.id }
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val result = listsRepository.deleteItemsBatch(listId = listId, itemIds = ids)
+            _actionState.update { state ->
+                state.copy(
+                    snackbarEvent = DetailSnackbarEvent(
+                        messageRes = if (result.isSuccess) R.string.tonal_delete_completed_done else R.string.state_error_title,
+                        formatArg = if (result.isSuccess) ids.size else null,
+                    ),
+                )
+            }
+        }
     }
 
     fun quickAddItem(
@@ -302,7 +616,29 @@ class ListDetailViewModel(
                         )
                     }
                 }
-                if (showSnackbar) {
+                // If a sub-item was just checked off and it was the last active child of its parent,
+                // offer a one-tap prompt to mark the parent done as well.
+                val parentId = if (nextDone) TonalNotesHelpers.extractParentId(item.notes) else null
+                val parentToOffer = if (parentId != null && detail != null) {
+                    val parentItem = detail.activeItems.firstOrNull { it.id == parentId && !it.isDone }
+                    val remainingActiveSiblings = detail.activeItems.count {
+                        it.id != item.id && TonalNotesHelpers.extractParentId(it.notes) == parentId
+                    }
+                    if (parentItem != null && remainingActiveSiblings == 0) parentItem else null
+                } else {
+                    null
+                }
+
+                if (parentToOffer != null) {
+                    _actionState.update {
+                        it.copy(
+                            snackbarEvent = DetailSnackbarEvent(
+                                messageRes = R.string.tonal_all_subitems_done_prompt,
+                                parentItemToMarkDone = parentToOffer,
+                            ),
+                        )
+                    }
+                } else if (showSnackbar) {
                     _actionState.update {
                         it.copy(
                             snackbarEvent = DetailSnackbarEvent(
@@ -368,9 +704,11 @@ class ListDetailViewModel(
         couple: Couple?,
         notifyOnActivity: Boolean = existing.notifyOnActivity,
         activityNotifyUids: List<String> = existing.activityNotifyUids,
+        appMode: AppMode = AppMode.PARTNER,
     ) {
         if (_actionState.value.isSaving) return
         _actionState.update { it.copy(isSaving = true) }
+        val effectiveCouple = if (existing.isSoloList() && appMode == AppMode.SOLO) null else couple
         viewModelScope.launch {
             val result = listsRepository.updateList(
                 existingList = existing,
@@ -379,7 +717,7 @@ class ListDetailViewModel(
                 colorHex = colorHex,
                 category = category,
                 isPrivate = isPrivate,
-                couple = couple,
+                couple = effectiveCouple,
                 notifyOnActivity = notifyOnActivity,
                 activityNotifyUids = activityNotifyUids,
             )
@@ -388,8 +726,8 @@ class ListDetailViewModel(
                 if (effectivePrivate) {
                     listsRepository.deleteShareLinkMetadata(existing.id)
                 } else {
-                    val ownerName = resolveOwnerFirstName(existing.ownerUid, couple)
-                    val effectiveCoupleId = couple?.id?.takeIf { it.isNotBlank() } ?: existing.coupleId
+                    val ownerName = resolveOwnerFirstName(existing.ownerUid, effectiveCouple)
+                    val effectiveCoupleId = effectiveCouple?.id?.takeIf { it.isNotBlank() } ?: existing.coupleId
                     listsRepository.upsertShareLinkMetadata(
                         list = existing.copy(
                             title = title,
@@ -400,7 +738,8 @@ class ListDetailViewModel(
                             coupleId = effectiveCoupleId,
                         ),
                         ownerFirstName = ownerName,
-                        couple = couple,
+                        couple = effectiveCouple,
+                        ownerMode = if (effectiveCoupleId == null) AppMode.SOLO else AppMode.PARTNER,
                     )
                 }
             }
@@ -418,12 +757,14 @@ class ListDetailViewModel(
 
     fun ensureShareLinkMetadata(list: SharedList, couple: Couple?) {
         if (list.isPrivate || list.id.isBlank()) return
-        val ownerName = resolveOwnerFirstName(list.ownerUid, couple)
+        val effectiveCouple = if (list.isSoloList()) null else couple
+        val ownerName = resolveOwnerFirstName(list.ownerUid, effectiveCouple)
         viewModelScope.launch {
             listsRepository.upsertShareLinkMetadata(
                 list = list,
                 ownerFirstName = ownerName,
-                couple = couple,
+                couple = effectiveCouple,
+                ownerMode = if (list.isSoloList()) AppMode.SOLO else AppMode.PARTNER,
             )
         }
     }
@@ -560,5 +901,6 @@ class ListDetailViewModel(
     private companion object {
         const val TAG = "ListDetailVM"
         const val STOP_TIMEOUT_MS = 5_000L
+        const val MAX_UNDO_HISTORY = 25
     }
 }

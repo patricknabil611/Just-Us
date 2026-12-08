@@ -105,3 +105,86 @@ val JustUsDarkColorScheme = darkColorScheme(
     inversePrimary = Color(0xFF2F5BEA),
     scrim = Color(0xFF000000),
 )
+
+/**
+ * Semantic color tokens for the Tonal Notes list screen.
+ * Uses a warm paper-like background in light mode and a matching deep warm neutral in dark mode,
+ * paired with soft dark-mode-safe row tints for "You" (blue) and "Partner" (pink) assignments.
+ */
+@androidx.compose.runtime.Immutable
+data class TonalNotesColors(
+    val paperBackground: Color,
+    val paperSurfaceElevated: Color,
+    val paperDivider: Color,
+    val youRowTint: Color,
+    val youDot: Color,
+    val partnerRowTint: Color,
+    val partnerDot: Color,
+    val bothRowTint: Color,
+    val swipeDoneBackground: Color,
+    val swipeDoneContent: Color,
+    val swipeDeleteBackground: Color,
+    val swipeDeleteContent: Color,
+    val checkboxCheckedFill: Color,
+    val checkboxCheckedIcon: Color,
+    val checkboxUncheckedBorder: Color,
+    val progressTrack: Color,
+    val progressIndicator: Color,
+    val toolbarContainer: Color,
+    val toolbarBorder: Color,
+    val shimmerBase: Color,
+    val shimmerHighlight: Color,
+)
+
+val LightTonalNotesColors = TonalNotesColors(
+    paperBackground = Color(0xFFFAF7F2),
+    paperSurfaceElevated = Color(0xFFF3EFE8),
+    paperDivider = Color(0xFFE7E1D8),
+    youRowTint = Color(0xFFECF2FF),
+    youDot = Color(0xFF2F5BEA),
+    partnerRowTint = Color(0xFFFFEEF4),
+    partnerDot = Color(0xFFE9528B),
+    bothRowTint = Color(0xFFF2EEFD),
+    swipeDoneBackground = Color(0xFFD8F3E5),
+    swipeDoneContent = Color(0xFF13633F),
+    swipeDeleteBackground = Color(0xFFFFDAD6),
+    swipeDeleteContent = Color(0xFF93000A),
+    checkboxCheckedFill = Color(0xFF2F5BEA),
+    checkboxCheckedIcon = Color(0xFFFFFFFF),
+    checkboxUncheckedBorder = Color(0xFF8C867C),
+    progressTrack = Color(0xFFE6E0D6),
+    progressIndicator = Color(0xFF2F5BEA),
+    toolbarContainer = Color(0xFFF5F1EA),
+    toolbarBorder = Color(0xFFE3DDD3),
+    shimmerBase = Color(0xFFECE7DF),
+    shimmerHighlight = Color(0xFFF7F4EE),
+)
+
+val DarkTonalNotesColors = TonalNotesColors(
+    paperBackground = Color(0xFF161513),
+    paperSurfaceElevated = Color(0xFF211F1C),
+    paperDivider = Color(0xFF2E2C28),
+    youRowTint = Color(0xFF1B2436),
+    youDot = Color(0xFF7B9CFF),
+    partnerRowTint = Color(0xFF311E28),
+    partnerDot = Color(0xFFFF82B2),
+    bothRowTint = Color(0xFF252035),
+    swipeDoneBackground = Color(0xFF173D2B),
+    swipeDoneContent = Color(0xFF8CE2B7),
+    swipeDeleteBackground = Color(0xFF5C1518),
+    swipeDeleteContent = Color(0xFFFFB4AB),
+    checkboxCheckedFill = Color(0xFF7B9CFF),
+    checkboxCheckedIcon = Color(0xFF0A1B47),
+    checkboxUncheckedBorder = Color(0xFF7E7A72),
+    progressTrack = Color(0xFF2E2C28),
+    progressIndicator = Color(0xFF7B9CFF),
+    toolbarContainer = Color(0xFF201F1C),
+    toolbarBorder = Color(0xFF32302B),
+    shimmerBase = Color(0xFF24221F),
+    shimmerHighlight = Color(0xFF312E2A),
+)
+
+val LocalTonalNotesColors = androidx.compose.runtime.staticCompositionLocalOf {
+    LightTonalNotesColors
+}
+

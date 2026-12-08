@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.core.ui.UiState
+import com.example.data.model.AppMode
 import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.AppLockTimeout
 import com.example.data.preferences.AppTextSize
@@ -129,6 +130,12 @@ class SettingsViewModel(
     fun setDailyBackgroundUpdateCheck(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setDailyBackgroundUpdateCheck(enabled)
+        }
+    }
+
+    fun setCachedAppMode(mode: AppMode?) {
+        viewModelScope.launch {
+            preferencesRepository.setCachedAppMode(mode)
         }
     }
 

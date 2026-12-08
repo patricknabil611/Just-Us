@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -51,7 +53,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.motion.LocalReduceMotion
 import com.example.core.ui.JustUsEmptyState
+import com.example.core.ui.JustUsHaptics
 import com.example.data.model.ListItem
 import com.example.data.model.PartnerInvite
 import com.example.data.model.PartnerSummary
@@ -87,6 +91,7 @@ internal fun HomeTimelineView(
 ) {
     val currentUser = sessionData.profile
     val partner = sessionData.couple?.otherPartner(currentUser.uid)
+    val reduceMotion = LocalReduceMotion.current
 
     LazyColumn(
         state = listState,
@@ -98,7 +103,7 @@ internal fun HomeTimelineView(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (showPartnerSection) {
-            item(key = "timeline_partner_section") {
+            item(key = "timeline_partner_section", contentType = "partner_section") {
                 HomePartnerStatusSection(
                     sessionData = sessionData,
                     actionState = actionState,
@@ -112,7 +117,7 @@ internal fun HomeTimelineView(
         }
 
         if (sections.isEmpty()) {
-            item(key = "timeline_empty_state") {
+            item(key = "timeline_empty_state", contentType = "empty_state") {
                 JustUsEmptyState(
                     title = stringResource(R.string.timeline_empty_title),
                     subtitle = stringResource(R.string.timeline_empty_subtitle),
@@ -134,7 +139,7 @@ internal fun HomeTimelineView(
             }
         } else {
             sections.forEach { section ->
-                item(key = "timeline_header_${section.bucket.name}") {
+                item(key = "timeline_header_${section.bucket.name}", contentType = "bucket_header") {
                     TimelineBucketHeader(
                         bucket = section.bucket,
                         count = section.entries.size,
@@ -143,20 +148,23 @@ internal fun HomeTimelineView(
                 items(
                     items = section.entries,
                     key = { "timeline_${it.list.id}_${it.item.id}" },
+                    contentType = { "timeline_item" },
                 ) { entry ->
+                    val canEdit = entry.list.canEditItemsForUser(currentUser.uid, sessionData.couple)
                     TimelineItemRow(
                         entry = entry,
                         currentUser = currentUser,
                         partner = partner,
-                        onToggleDone = { onToggleItemDone(entry.list.id, entry.item) },
+                        canEdit = canEdit,
+                        onToggleDone = { if (canEdit) onToggleItemDone(entry.list.id, entry.item) },
                         onClick = { onOpenListDetail(entry.list.id) },
-                        modifier = Modifier.animateItem(),
+                        modifier = if (reduceMotion) Modifier else Modifier.animateItem(),
                     )
                 }
             }
         }
 
-        item(key = "timeline_bottom_spacer") {
+        item(key = "timeline_bottom_spacer", contentType = "bottom_spacer") {
             Spacer(modifier = Modifier.height(88.dp))
         }
     }
@@ -209,6 +217,7 @@ private fun TimelineItemRow(
     entry: TimelineItemEntry,
     currentUser: UserProfile,
     partner: PartnerSummary?,
+    canEdit: Boolean,
     onToggleDone: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -259,28 +268,39 @@ private fun TimelineItemRow(
 
             Spacer(modifier = Modifier.width(10.dp))
 
-            // Interactive checkbox
+            // Interactive checkbox with full 48dp accessible hit target + light haptic
+            val view = LocalView.current
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(24.dp)
+                    .minimumInteractiveComponentSize()
                     .clip(CircleShape)
-                    .background(if (item.isDone) tokens.accent else Color.Transparent)
-                    .border(
-                        width = 1.8.dp,
-                        color = if (item.isDone) tokens.accent else MaterialTheme.colorScheme.outline,
-                        shape = CircleShape,
-                    )
-                    .clickable(role = Role.Checkbox, onClick = onToggleDone)
+                    .clickable(enabled = canEdit, role = Role.Checkbox) {
+                        JustUsHaptics.lightTap(view)
+                        onToggleDone()
+                    }
                     .semantics { contentDescription = toggleCd },
             ) {
-                if (item.isDone) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = tokens.onAccent,
-                        modifier = Modifier.size(14.dp),
-                    )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(if (item.isDone) tokens.accent else Color.Transparent)
+                        .border(
+                            width = 1.8.dp,
+                            color = if (item.isDone) tokens.accent else MaterialTheme.colorScheme.outline,
+                            shape = CircleShape,
+                        ),
+                ) {
+                    if (item.isDone) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = tokens.onAccent,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
             }
 
@@ -363,6 +383,7 @@ private fun TimelineItemRow(
                 assignedToUids = item.assignedToUids,
                 currentUser = currentUser,
                 partner = partner,
+                extraMembers = list.resolvedExtraMembers(),
             )
         }
     }
@@ -373,12 +394,42 @@ private fun TimelineAssigneeChip(
     assignedToUids: List<String>,
     currentUser: UserProfile,
     partner: PartnerSummary?,
+    extraMembers: List<com.example.data.model.ExtraMemberSummary> = emptyList(),
 ) {
     val partnerColors = LocalPartnerColors.current
     val hasMe = currentUser.uid in assignedToUids
     val hasPartner = partner != null && partner.uid in assignedToUids
+    val assignedExtra = extraMembers.firstOrNull { it.uid in assignedToUids }
 
     when {
+        assignedExtra != null && !hasMe && !hasPartner -> {
+            val extraColorId = assignedExtra.resolvedColorId()
+            val swatch = partnerColors[extraColorId]
+            Surface(
+                shape = CircleShape,
+                color = swatch.container,
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 3.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PartnerAvatar(
+                        name = assignedExtra.firstName,
+                        photoUrl = assignedExtra.photoUrl,
+                        colorId = extraColorId,
+                        size = 18.dp,
+                        borderWidth = 1.dp,
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = assignedExtra.firstName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = swatch.onContainer,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
         hasMe && hasPartner && partner != null -> {
             Surface(
                 shape = CircleShape,

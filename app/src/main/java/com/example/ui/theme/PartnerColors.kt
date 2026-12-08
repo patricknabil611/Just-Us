@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import com.example.R
 import kotlin.math.abs
 import kotlin.math.max
@@ -50,22 +51,91 @@ data class HarmonizedPartnerPalette(
     }
 }
 
+internal const val WCAG_AA_TEXT_CONTRAST = 4.5f
+internal const val WCAG_AA_UI_CONTRAST = 3.0f
+private val DARK_INK = Color(0xFF10121B)
+
 /**
- * Builds the 12 partner tag swatches harmonized toward [schemePrimary] and adapted for [darkTheme].
+ * Computes WCAG 2.1 relative contrast ratio in [1.0, 21.0] between two opaque colors.
+ */
+fun wcagContrastRatio(foreground: Color, background: Color): Float {
+    val l1 = foreground.luminance()
+    val l2 = background.luminance()
+    val lighter = max(l1, l2)
+    val darker = min(l1, l2)
+    return (lighter + 0.05f) / (darker + 0.05f)
+}
+
+/**
+ * Picks dark ink or pure white depending on whichever yields higher WCAG contrast on [background].
+ */
+internal fun pickAccessibleOnColor(background: Color): Color {
+    val darkContrast = wcagContrastRatio(DARK_INK, background)
+    val whiteContrast = wcagContrastRatio(Color.White, background)
+    return if (darkContrast >= whiteContrast) DARK_INK else Color.White
+}
+
+/**
+ * Nudges [foreground] toward [targetExtreme] (dark ink or white) until WCAG contrast against
+ * [background] reaches at least [minRatio], preserving as much hue saturation as possible.
+ */
+internal fun ensureMinContrast(
+    foreground: Color,
+    background: Color,
+    minRatio: Float = WCAG_AA_TEXT_CONTRAST,
+    preferLighten: Boolean = background.luminance() < 0.5f,
+): Color {
+    if (wcagContrastRatio(foreground, background) >= minRatio) return foreground
+    val target = if (preferLighten) Color.White else DARK_INK
+    var low = 0f
+    var high = 1f
+    var best = target
+    repeat(12) {
+        val mid = (low + high) * 0.5f
+        val candidate = lerp(foreground, target, mid)
+        if (wcagContrastRatio(candidate, background) >= minRatio) {
+            best = candidate
+            high = mid
+        } else {
+            low = mid
+        }
+    }
+    return if (wcagContrastRatio(best, background) >= minRatio) {
+        best
+    } else {
+        pickAccessibleOnColor(background)
+    }
+}
+
+/**
+ * Builds the 12 partner tag swatches harmonized toward [schemePrimary] and adapted for [darkTheme],
+ * with mathematically verified WCAG AA contrast on every container and surface.
  */
 fun buildHarmonizedPartnerPalette(
     schemePrimary: Color,
     darkTheme: Boolean,
 ): HarmonizedPartnerPalette {
+    val referenceSurface = if (darkTheme) Color(0xFF141520) else Color(0xFFF6F7FB)
     val swatches = PartnerColorId.entries.map { id ->
         val harmonizedSeed = harmonizeHue(
             designColor = Color(id.seedHex),
             sourceColor = schemePrimary,
         )
         if (darkTheme) {
-            val accent = lerp(harmonizedSeed, Color.White, 0.24f)
-            val container = lerp(harmonizedSeed, Color(0xFF161722), 0.72f)
-            val onContainer = lerp(harmonizedSeed, Color.White, 0.78f)
+            val rawAccent = lerp(harmonizedSeed, Color.White, 0.28f)
+            val accent = ensureMinContrast(
+                foreground = rawAccent,
+                background = referenceSurface,
+                minRatio = WCAG_AA_TEXT_CONTRAST,
+                preferLighten = true,
+            )
+            val container = lerp(harmonizedSeed, Color(0xFF161722), 0.74f)
+            val onContainer = ensureMinContrast(
+                foreground = lerp(harmonizedSeed, Color.White, 0.82f),
+                background = container,
+                minRatio = WCAG_AA_TEXT_CONTRAST,
+                preferLighten = true,
+            )
             PartnerColorSwatch(
                 id = id,
                 accent = accent,
@@ -73,9 +143,19 @@ fun buildHarmonizedPartnerPalette(
                 onContainer = onContainer,
             )
         } else {
-            val accent = harmonizedSeed
-            val container = lerp(harmonizedSeed, Color.White, 0.84f)
-            val onContainer = lerp(harmonizedSeed, Color(0xFF12131C), 0.56f)
+            val accent = ensureMinContrast(
+                foreground = harmonizedSeed,
+                background = referenceSurface,
+                minRatio = WCAG_AA_UI_CONTRAST,
+                preferLighten = false,
+            )
+            val container = lerp(harmonizedSeed, Color.White, 0.85f)
+            val onContainer = ensureMinContrast(
+                foreground = lerp(harmonizedSeed, DARK_INK, 0.58f),
+                background = container,
+                minRatio = WCAG_AA_TEXT_CONTRAST,
+                preferLighten = false,
+            )
             PartnerColorSwatch(
                 id = id,
                 accent = accent,

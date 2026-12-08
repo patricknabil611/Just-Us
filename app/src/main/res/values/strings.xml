@@ -812,4 +812,256 @@
     <string name="updates_error_signature_mismatch">Signature mismatch: this APK was signed with a different keystore than the installed version. Sign releases with the exact same keystore, or uninstall the current build first.</string>
     <string name="updates_error_installer_failed">Couldn\'t launch Android\'s package installer. Try tapping Install again.</string>
     <string name="updates_retry_button">Try again</string>
+
+    <!-- Offline Indicator -->
+    <string name="offline_status_indicator">Offline · Changes will sync automatically</string>
+
+    <!-- Phase 12: Mode Selector & Solo Mode -->
+    <string name="mode_selector_title">How will you use Just Us?</string>
+    <string name="mode_selector_subtitle">You can switch anytime in Settings without losing your lists.</string>
+    <string name="mode_selector_continue">Continue</string>
+    <string name="mode_selector_saving">Saving…</string>
+    <string name="mode_partner_title">Partner mode</string>
+    <string name="mode_partner_description">Lists with your partner. Shared by default, private when you want.</string>
+    <string name="mode_solo_title">Solo mode</string>
+    <string name="mode_solo_description">Your own lists. Share any list with anyone, instantly.</string>
+
+    <string name="mode_switch_sheet_title">App mode</string>
+    <string name="mode_switch_sheet_subtitle">Choose how you want to use Just Us. Your lists and items are never deleted.</string>
+    <string name="mode_switch_action_button">Switch mode</string>
+    <string name="mode_switch_to_solo_dialog_title">Switch to Solo mode?</string>
+    <string name="mode_switch_to_solo_dialog_body">Your partner pairing will be paused (not deleted). Lists already shared with your partner stay shared with edit access, and private lists stay private. Your partner will be notified that you switched to Solo mode.</string>
+    <string name="mode_switch_to_partner_dialog_title">Switch to Partner mode?</string>
+    <string name="mode_switch_to_partner_dialog_body">Next, pair with your partner using their Google email. For privacy, your existing Solo lists will be set to Private until you choose to share them. Nothing will be deleted.</string>
+    <string name="mode_switch_to_partner_already_paired_body">Your partner pairing will resume right away. For privacy, any lists created in Solo mode will be set to Private until you choose to share them. Nothing will be deleted.</string>
+    <string name="mode_switched_solo_snackbar">Switched to Solo mode</string>
+    <string name="mode_switched_partner_snackbar">Switched to Partner mode</string>
+
+    <string name="settings_app_mode_title">App mode</string>
+    <string name="settings_app_mode_change">Change</string>
+    <string name="settings_solo_mode_status">Solo mode · Share any list instantly</string>
+    <string name="settings_partner_paused_hint">Partner pairing paused while in Solo mode</string>
+
+    <string name="onboarding_solo_page1_title">Your lists</string>
+    <string name="onboarding_solo_page1_body">Organize groceries, projects, trips, and daily tasks in one calm space styled with your colors.</string>
+    <string name="onboarding_solo_page2_title">Share with anyone</string>
+    <string name="onboarding_solo_page2_body">Add people by Google email or send a link anytime, choosing whether they can edit or just view.</string>
+    <string name="onboarding_solo_page3_title">Reminders that never miss</string>
+    <string name="onboarding_solo_page3_body">Set exact reminders for yourself or anyone on a shared list, with repeating schedules and urgent alerts.</string>
+
+    <string name="member_role_can_edit">Can edit</string>
+    <string name="member_role_can_view">Can view</string>
+
+    <string name="solo_share_sheet_title">Share list</string>
+    <string name="solo_share_add_person_title">Add person</string>
+    <string name="solo_share_add_person_subtitle">Enter a Google email to share immediately — no approval needed.</string>
+    <string name="solo_share_add_person_button">Add person</string>
+    <string name="solo_share_link_title">Share link</string>
+    <string name="solo_share_link_subtitle">Send via WhatsApp or any app. Others can request access from you.</string>
+    <string name="solo_share_people_with_access">People with access</string>
+    <string name="solo_share_pending_invites_header">Waiting to sign in</string>
+    <string name="solo_share_invite_pending_signin">Activates automatically when they sign in to Just Us</string>
+    <string name="solo_share_invite_revoke">Revoke</string>
+    <string name="solo_share_added_snackbar">Shared with %1$s</string>
+    <string name="solo_share_role_updated_snackbar">Updated permission for %1$s</string>
+    <string name="solo_share_invite_revoked_snackbar">Invite revoked</string>
+    <string name="solo_list_joined_snackbar">Added to \"%1$s\"</string>
+
+    <string name="list_viewer_readonly_banner">View-only access · You can view items but cannot make edits</string>
+    <string name="list_role_viewer_pill">View only</string>
+    <string name="list_role_editor_pill">Can edit</string>
+    <string name="no_access_awaiting_owner">Waiting for %1$s to approve your request.</string>
+    <string name="requests_solo_access_subtitle">%1$s (%2$s) requested access to your list</string>
+    <string name="requests_solo_access_hint">Solo list · Only your approval is needed</string>
+
+    <string name="notif_member_role_changed_title">List permission updated</string>
+    <string name="notif_member_role_changed_body">%1$s changed your access to \"%2$s\" (%3$s).</string>
+    <string name="notif_solo_member_added_title">List shared with you</string>
+    <string name="notif_solo_member_added_body">%1$s shared \"%2$s\" with you (%3$s).</string>
+    <string name="notif_solo_access_requested_title">Access requested</string>
+    <string name="notif_solo_access_requested_body">%1$s (%2$s) requested access to \"%3$s\".</string>
+    <string name="notif_partner_switched_solo_title">Mode changed</string>
+    <string name="notif_partner_switched_solo_body">%1$s switched to Solo mode. Your shared lists are still available.</string>
+
+    <string name="item_editor_view_only_banner">View-only access · You can view this item\'s details, but only editors can make changes.</string>
+    <string name="item_created_by_label">Added by %1$s</string>
+    <string name="list_people_solo_instant_note">Solo list · Add anyone by Google email with Can edit or Can view access — no approval step required.</string>
+    <string name="list_people_partner_list_approval_still_required">This list is shared with your partner, so adding extra people still requires their approval.</string>
+    <string name="list_viewer_badge">View only</string>
+    <string name="settings_partner_paused_status">Partner pairing with %1$s is paused while you\'re in Solo mode.</string>
+
+    <!-- Import List (Input, Parsing & Temporary Preview) -->
+    <string name="action_cancel">Cancel</string>
+    <string name="home_fab_import_list">Import list</string>
+    <string name="cd_close_fab_menu">Close menu</string>
+    <string name="settings_import_list_title">Import list</string>
+    <string name="settings_import_list_subtitle">Import from Google Keep, Samsung Notes, Word, PDF, text, or paste</string>
+
+    <string name="import_screen_title">Import list</string>
+    <string name="import_preview_title">Import preview</string>
+    <string name="import_default_list_title">Imported list</string>
+    <string name="import_choose_other_button">Choose other</string>
+
+    <string name="import_pick_files_title">Import from files</string>
+    <string name="import_pick_files_subtitle">Select one or more files from your device or cloud drive to parse them on-device.</string>
+    <string name="import_choose_files_button">Choose files</string>
+    <string name="import_chip_keep">Google Keep (.json, .html)</string>
+    <string name="import_chip_samsung">Samsung Notes (.txt, .docx, .pdf)</string>
+    <string name="import_chip_word_docs">Word / Docs (.docx, .md)</string>
+    <string name="import_chip_plain_csv">Text &amp; CSV (.txt, .csv, .html)</string>
+
+    <string name="import_paste_title">Paste text</string>
+    <string name="import_paste_subtitle">Paste any checklist, bullets, numbered lines, or notes from another app.</string>
+    <string name="import_paste_clipboard_button">Paste</string>
+    <string name="import_paste_list_title_label">List title (optional)</string>
+    <string name="import_paste_text_label">List items or notes</string>
+    <string name="import_paste_text_placeholder">- Milk\n- Bread tomorrow\n[x] Eggs 12/12</string>
+    <string name="import_parse_text_button">Preview parsed list</string>
+    <string name="import_share_tip">Tip: You can also use Share from Google Keep, Samsung Notes, or Google Docs and pick Just Us to import directly.</string>
+
+    <string name="import_parsing_files_progress">Reading file %1$d of %2$d…</string>
+    <string name="import_parsing_single">Parsing content…</string>
+
+    <string name="import_preview_summary">Found %1$d list(s) · %2$d item(s)</string>
+    <string name="import_preview_no_save_notice">Temporary preview only — nothing has been saved yet. Tap Cancel to close.</string>
+    <string name="import_skipped_files_header">%1$d file(s) skipped</string>
+    <string name="import_preview_item_count">%1$d items</string>
+    <string name="import_item_checked_cd">Checked item</string>
+    <string name="import_item_unchecked_cd">Unchecked item</string>
+    <string name="import_suggested_date_label">Suggested: %1$s</string>
+
+    <string name="import_error_title">Couldn\'t import content</string>
+    <string name="import_try_again_button">Try again</string>
+    <string name="import_error_unsupported">This file format isn\'t supported. Try .json, .html, .docx, .pdf, .txt, .md, or .csv.</string>
+    <string name="import_error_empty">No list items or readable text were found in this file.</string>
+    <string name="import_error_corrupted">This file appears to be damaged or could not be decoded.</string>
+    <string name="import_error_pdf_image_only">This PDF doesn\'t contain selectable text (it looks like scanned images). Export as text or .docx instead.</string>
+    <string name="import_error_too_large">This file is too large to parse safely on-device (limit 20 MB).</string>
+    <string name="import_error_unreadable">Couldn\'t read this file. Make sure it is downloaded on your device and try again.</string>
+
+    <string name="import_format_keep_json">Google Keep JSON</string>
+    <string name="import_format_keep_html">Google Keep HTML</string>
+    <string name="import_format_docx">Word (.docx)</string>
+    <string name="import_format_pdf">PDF text</string>
+    <string name="import_format_markdown">Markdown</string>
+    <string name="import_format_csv">CSV</string>
+    <string name="import_format_html">HTML</string>
+    <string name="import_format_text">Plain text</string>
+    <string name="import_format_shared">Shared text</string>
+    <string name="import_format_pasted">Pasted text</string>
+    <string name="import_format_unsupported">Unsupported</string>
+
+    <!-- Import Review Screen -->
+    <string name="import_review_title">Review import</string>
+    <string name="import_review_parse_button">Review imported list</string>
+    <string name="import_review_dest_new_list">New list</string>
+    <string name="import_review_dest_existing_list">Add to existing</string>
+    <string name="import_review_list_name_label">List name</string>
+    <string name="import_review_pick_existing_list_title">Choose existing list</string>
+    <string name="import_review_duplicates_found_notice">%1$d duplicate item(s) already in this list were unchecked by default.</string>
+    <string name="import_review_private_toggle_title">Private list</string>
+    <string name="import_review_private_on_subtitle">Only visible to you</string>
+    <string name="import_review_private_off_partner_subtitle">Shared with your partner</string>
+    <string name="import_review_private_off_solo_subtitle">Your list · can be shared anytime</string>
+    <string name="import_review_user_tag_header">User tag to apply</string>
+    <string name="import_review_tag_me">Me (%1$s)</string>
+    <string name="import_review_tag_me_short">Me</string>
+    <string name="import_review_tag_partner_short">Partner</string>
+    <string name="import_review_tag_both">Both</string>
+    <string name="import_review_tag_none">No tag</string>
+    <string name="import_review_tag_none_short">Tag</string>
+
+    <string name="import_review_action_select_all">Select all</string>
+    <string name="import_review_action_select_none">Select none</string>
+    <string name="import_review_action_merge">Merge</string>
+    <string name="import_review_action_split">Split by line</string>
+    <string name="import_review_action_add_item">Add item</string>
+    <string name="import_review_action_set_date">Set date</string>
+    <string name="import_review_action_set_tag">Set tag</string>
+
+    <string name="import_review_item_placeholder">Item text…</string>
+    <string name="import_review_duplicate_badge">Duplicate</string>
+    <string name="import_review_date_chip">Date</string>
+    <string name="import_review_clear_date">Clear</string>
+    <string name="import_review_done_on">Done</string>
+    <string name="import_review_done_off">To do</string>
+    <string name="import_review_delete_item_cd">Delete item</string>
+    <string name="import_review_no_items_title">No items left in this list</string>
+
+    <string name="import_review_add_item_dialog_title">Add item</string>
+    <string name="import_review_add_item_field_label">Item text</string>
+    <string name="import_review_split_dialog_title">Split item by line</string>
+    <string name="import_review_split_dialog_hint">Put each item on its own line to split into separate rows.</string>
+    <string name="import_review_split_confirm">Split into %1$d</string>
+    <string name="import_review_bulk_tag_dialog_title">Tag %1$d selected item(s)</string>
+
+    <string name="import_review_summary_bar">%1$d of %2$d items will be imported</string>
+    <string name="import_review_summary_all_lists">%1$d total across %2$d lists</string>
+    <string name="import_review_apply_button">Apply import</string>
+    <string name="import_review_applying">Importing…</string>
+    <string name="import_review_discard_title">Discard import edits?</string>
+    <string name="import_review_discard_body">You have unsaved edits in this import review. Leaving now will discard them and nothing will be imported.</string>
+    <string name="import_review_discard_confirm">Discard</string>
+    <string name="import_review_discard_keep">Keep editing</string>
+    <string name="import_applied_snackbar">Imported %1$d items</string>
+    <string name="import_applied_snackbar_one">Imported 1 item</string>
+    <string name="import_undone_snackbar">Import undone</string>
+    <string name="import_undo_failed_snackbar">Couldn\'t undo import. Please try again.</string>
+
+    <!-- Tonal Notes List Screen -->
+    <string name="tonal_filter_all">All</string>
+    <string name="tonal_filter_you">You</string>
+    <string name="tonal_filter_partner">Partner</string>
+    <string name="tonal_filter_done">Done</string>
+
+    <string name="tonal_sort_manual">Manual</string>
+    <string name="tonal_sort_by_date">By date</string>
+    <string name="tonal_sort_by_person">By person</string>
+    <string name="tonal_sort_unchecked_first">Unchecked first</string>
+    <string name="tonal_sort_dialog_title">Sort items</string>
+
+    <string name="tonal_menu_uncheck_all">Uncheck all</string>
+    <string name="tonal_menu_delete_completed">Delete completed</string>
+    <string name="tonal_menu_sort">Sort</string>
+    <string name="tonal_menu_share_list">Share list</string>
+
+    <string name="tonal_cd_edit_list_title">Edit list title</string>
+    <string name="tonal_list_title_placeholder">Untitled list</string>
+    <string name="tonal_summary_line">%1$d items · %2$d done</string>
+    <string name="tonal_cd_progress_ring">%1$d of %2$d items done</string>
+
+    <string name="tonal_item_placeholder">Write an item…</string>
+    <string name="tonal_cd_has_reminder">Has reminder</string>
+    <string name="tonal_cd_assigned_you">Assigned to you</string>
+    <string name="tonal_cd_assigned_partner">Assigned to your partner</string>
+    <string name="tonal_cd_assigned_both">Assigned to both</string>
+
+    <string name="tonal_add_item_row">Add item</string>
+    <string name="tonal_add_item_placeholder">New item…</string>
+    <string name="tonal_completed_items_header">%1$d completed items</string>
+
+    <string name="tonal_toolbar_cd_reminder">Add reminder</string>
+    <string name="tonal_toolbar_cd_date">Set date</string>
+    <string name="tonal_toolbar_cd_assign">Assign to person</string>
+    <string name="tonal_toolbar_cd_indent">Indent as sub-item</string>
+    <string name="tonal_toolbar_cd_outdent">Outdent sub-item</string>
+    <string name="tonal_toolbar_cd_undo">Undo edit</string>
+
+    <string name="tonal_assign_none">Unassigned</string>
+    <string name="tonal_date_apply">Apply</string>
+    <string name="tonal_date_clear">Clear date</string>
+
+    <string name="tonal_empty_title">Add your first item</string>
+    <string name="tonal_filter_empty_you">No items assigned to you yet</string>
+    <string name="tonal_filter_empty_partner">No items assigned to your partner yet</string>
+    <string name="tonal_filter_empty_done">No completed items yet</string>
+
+    <string name="tonal_all_subitems_done_prompt">All sub-items are done</string>
+    <string name="tonal_mark_parent_done_action">Mark done</string>
+
+    <string name="tonal_uncheck_all_done">All completed items unchecked</string>
+    <string name="tonal_delete_completed_title">Delete completed items?</string>
+    <string name="tonal_delete_completed_message">This will permanently remove %1$d completed item(s) from this list.</string>
+    <string name="tonal_delete_completed_confirm">Delete</string>
+    <string name="tonal_delete_completed_done">Deleted %1$d completed item(s)</string>
 </resources>

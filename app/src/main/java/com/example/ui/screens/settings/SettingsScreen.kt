@@ -54,6 +54,7 @@ import com.example.core.ui.UiState
 import com.example.data.auth.findActivity
 import com.example.data.export.AppCacheManager
 import com.example.data.export.ListsExportFormatter
+import com.example.data.model.AppMode
 import com.example.data.model.ListCategory
 import com.example.data.model.ListItem
 import com.example.data.model.SharedList
@@ -66,6 +67,8 @@ import com.example.security.BiometricAuthManager
 import com.example.security.BiometricAuthResult
 import com.example.security.DeviceLockStatus
 import com.example.ui.screens.lock.NoDeviceSecurityDialog
+import com.example.ui.screens.onboarding.ModeSwitchConfirmDialog
+import com.example.ui.screens.onboarding.SwitchModeBottomSheet
 import com.example.ui.session.SessionData
 import com.example.ui.theme.PartnerColorId
 import com.example.updater.ApkInstaller
@@ -101,11 +104,14 @@ fun SettingsScreen(
     listItemsMap: Map<String, List<ListItem>>,
     categories: List<ListCategory>,
     autoExpandUpdatesNonce: Int = 0,
+    isSavingMode: Boolean = false,
+    onSwitchAppMode: (AppMode) -> Unit = {},
     onUserColorSelected: (PartnerColorId) -> Unit,
     onOpenInviteSheet: () -> Unit,
     onUpdateNotificationPrefs: (UserNotificationPrefs) -> Unit,
     onHideNotificationContentSynced: (Boolean) -> Unit,
     onOpenCategoryManager: () -> Unit,
+    onOpenImportList: () -> Unit = {},
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -121,6 +127,8 @@ fun SettingsScreen(
     var showNoDeviceSecurityDialog by rememberSaveable { mutableStateOf(false) }
     var showClearCacheDialog by rememberSaveable { mutableStateOf(false) }
     var showReleaseNotesSheet by rememberSaveable { mutableStateOf(false) }
+    var showSwitchModeSheet by rememberSaveable { mutableStateOf(false) }
+    var pendingSwitchTargetModeName by rememberSaveable { mutableStateOf<String?>(null) }
     var securityFeedbackMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var isDataWorking by remember { mutableStateOf(false) }
     var cacheSizeBytes by remember { mutableLongStateOf(0L) }
@@ -342,6 +350,31 @@ fun SettingsScreen(
         )
     }
 
+    if (showSwitchModeSheet) {
+        SwitchModeBottomSheet(
+            currentMode = sessionData.profile.resolvedMode(),
+            isSaving = isSavingMode,
+            onDismiss = { showSwitchModeSheet = false },
+            onRequestSwitchTo = { targetMode ->
+                showSwitchModeSheet = false
+                pendingSwitchTargetModeName = targetMode.wireValue
+            },
+        )
+    }
+
+    val pendingSwitchTarget = pendingSwitchTargetModeName?.let { AppMode.fromWireOrNull(it) }
+    if (pendingSwitchTarget != null) {
+        ModeSwitchConfirmDialog(
+            targetMode = pendingSwitchTarget,
+            isPaired = sessionData.couple != null,
+            onConfirm = {
+                pendingSwitchTargetModeName = null
+                onSwitchAppMode(pendingSwitchTarget)
+            },
+            onDismiss = { pendingSwitchTargetModeName = null },
+        )
+    }
+
     val needsInstallPermissionStage = updateUiState.stage as? AppUpdateStage.NeedsInstallPermission
     if (needsInstallPermissionStage != null) {
         InstallUnknownAppsPermissionDialog(
@@ -462,6 +495,7 @@ fun SettingsScreen(
                                 sessionData = sessionData,
                                 expanded = expandedSections[SettingsSectionId.ACCOUNT] == true,
                                 onToggleExpanded = { toggleSection(SettingsSectionId.ACCOUNT) },
+                                onOpenModeSheet = { showSwitchModeSheet = true },
                                 onOpenInviteSheet = onOpenInviteSheet,
                                 onRequestSignOut = { showSignOutDialog = true },
                             )
@@ -572,6 +606,7 @@ fun SettingsScreen(
                                 isWorking = isDataWorking,
                                 expanded = expandedSections[SettingsSectionId.DATA] == true,
                                 onToggleExpanded = { toggleSection(SettingsSectionId.DATA) },
+                                onOpenImportList = onOpenImportList,
                                 onExportJson = {
                                     if (visibleLists.isEmpty()) {
                                         showMessage(localizedContext.getString(R.string.settings_export_empty_snackbar))

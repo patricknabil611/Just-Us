@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -124,6 +125,7 @@ internal fun DataSettingsSection(
     isWorking: Boolean,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
+    onOpenImportList: () -> Unit,
     onExportJson: () -> Unit,
     onExportCsv: () -> Unit,
     onRequestClearCache: () -> Unit,
@@ -136,6 +138,45 @@ internal fun DataSettingsSection(
         onToggleExpanded = onToggleExpanded,
         testTagPrefix = "data",
     ) {
+        // Import list (Google Keep, Samsung Notes, Word, PDF, or text)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.large)
+                .clickable(enabled = !isWorking, role = Role.Button, onClick = onOpenImportList)
+                .minimumInteractiveComponentSize()
+                .padding(vertical = 8.dp)
+                .testTag("settings_import_list_button"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.UploadFile,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_import_list_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.settings_import_list_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        SettingsDivider()
+
         // Export to JSON
         Row(
             modifier = Modifier

@@ -69,9 +69,11 @@ fun ListNoAccessScreen(
     modifier: Modifier = Modifier,
 ) {
     val requestStatus = existingRequest?.resolvedStatus()
-    val canRequestViaCouple = shareMeta != null &&
-        !shareMeta.coupleId.isNullOrBlank() &&
-        shareMeta.partnerUids.size == 2
+    val isSoloLink = shareMeta?.isSoloShareLink() == true
+    val canRequestAccess = shareMeta != null && (
+        (isSoloLink && shareMeta.ownerUid.isNotBlank()) ||
+            (!shareMeta.coupleId.isNullOrBlank() && shareMeta.partnerUids.size == 2)
+        )
 
     Box(
         modifier = modifier
@@ -244,7 +246,12 @@ fun ListNoAccessScreen(
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
-                                val stepText = if (
+                                val stepText = if (existingRequest?.isSoloAccessRequest() == true || isSoloLink) {
+                                    stringResource(
+                                        R.string.no_access_awaiting_owner,
+                                        shareMeta.ownerFirstName,
+                                    )
+                                } else if (
                                     requestStatus == ApprovalStatus.PENDING &&
                                     !existingRequest?.firstApprovedByName.isNullOrBlank()
                                 ) {
@@ -291,7 +298,7 @@ fun ListNoAccessScreen(
                             }
                         }
 
-                        if (canRequestViaCouple) {
+                        if (canRequestAccess) {
                             Button(
                                 onClick = { onRequestAccess(shareMeta) },
                                 enabled = !isRequestingAccess,

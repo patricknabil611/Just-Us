@@ -10,12 +10,15 @@ import com.example.data.model.AppNotification
 import com.example.data.model.ApprovalStatus
 import com.example.data.model.CollaboratorApproval
 import com.example.data.model.Couple
+import com.example.data.model.ListInvite
+import com.example.data.model.MemberRole
 import com.example.data.model.SharedList
 import com.example.data.model.UserProfile
 import com.example.data.repository.ApprovalsRepository
 import com.example.data.repository.ListsRepository
 import com.example.data.repository.NotificationsRepository
-import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -79,6 +82,8 @@ class ApprovalsViewModel(
     val notificationEvents: SharedFlow<AppNotification> = _notificationEvents.asSharedFlow()
 
     private val dispatchedNotificationIds = mutableSetOf<String>()
+    private val claimedSoloInviteIds = mutableSetOf<String>()
+    private var autoClaimJob: Job? = null
 
     private val coupleApprovalsFlow = approvalsRepository.observeCoupleApprovals(userId)
         .catch { err ->
@@ -108,11 +113,14 @@ class ApprovalsViewModel(
         val normalizedEmail = userEmail?.trim()?.lowercase(Locale.ROOT)
         val pendingForMe = coupleApprovals.filter { approval ->
             val status = approval.resolvedStatus()
-            if (approval.isAccessRequest()) {
-                status == ApprovalStatus.AWAITING_PARTNERS ||
-                    (status == ApprovalStatus.PENDING && approval.firstApprovedByUid != userId)
-            } else {
-                status == ApprovalStatus.PENDING && approval.requestedByUid != userId
+            when {
+                approval.isSoloAccessRequest() ->
+                    status == ApprovalStatus.PENDING && approval.ownerUid == userId
+                approval.isAccessRequest() ->
+                    status == ApprovalStatus.AWAITING_PARTNERS ||
+                        (status == ApprovalStatus.PENDING && approval.firstApprovedByUid != userId)
+                else ->
+                    status == ApprovalStatus.PENDING && approval.requestedByUid != userId
             }
         }
         val incomingActionable = incomingAll.filter {
@@ -171,16 +179,51 @@ class ApprovalsViewModel(
         }
     }
 
+    /**
+     * Watches for any pending Solo list invites addressed to this user's verified Google email
+     * and automatically activates them so the shared list appears in their app immediately.
+     */
+    fun startAutoClaimingSoloInvites(
+        profile: UserProfile,
+        onListJoined: (listTitle: String) -> Unit = {},
+    ) {
+        val email = profile.email.trim().lowercase(Locale.ROOT)
+        if (email.isBlank()) return
+        if (autoClaimJob?.isActive == true) return
+        autoClaimJob = viewModelScope.launch {
+            listsRepository.observeMyPendingSoloInvites(email).collect { invites ->
+                invites.filter { it.id.isNotBlank() && it.id !in claimedSoloInviteIds }
+                    .forEach { invite ->
+                        claimedSoloInviteIds.add(invite.id)
+                        val result = listsRepository.claimPendingSoloInvite(invite, profile)
+                        if (result.isSuccess) {
+                            onListJoined(invite.listTitle)
+                        } else {
+                            claimedSoloInviteIds.remove(invite.id)
+                        }
+                    }
+            }
+        }
+    }
+
+    fun observeSoloInvitesForList(listId: String): Flow<List<ListInvite>> {
+        return listsRepository.observeListInvites(listId = listId, ownerUid = userId)
+    }
+
     fun validateAddPersonEmail(
         rawEmail: String,
         list: SharedList,
         couple: Couple?,
+        pendingSoloInvites: List<ListInvite> = emptyList(),
     ): AddPersonValidationError? {
         val clean = rawEmail.trim().lowercase(Locale.ROOT)
         if (clean.isEmpty() || !Patterns.EMAIL_ADDRESS.matcher(clean).matches()) {
             return AddPersonValidationError.InvalidEmail
         }
-        if (couple != null) {
+        if (userEmail != null && clean.equals(userEmail.trim(), ignoreCase = true)) {
+            return AddPersonValidationError.AlreadyPartner
+        }
+        if (couple != null && !list.isSoloList()) {
             if (clean.equals(couple.partnerAEmail, ignoreCase = true) ||
                 clean.equals(couple.partnerBEmail, ignoreCase = true)
             ) {
@@ -191,12 +234,15 @@ class ApprovalsViewModel(
         if (alreadyExtra) {
             return AddPersonValidationError.AlreadyMember
         }
-        val alreadyPending = uiState.value.allCoupleApprovals.any {
+        val alreadyPendingApproval = uiState.value.allCoupleApprovals.any {
             it.listId == list.id &&
                 it.resolvedStatus() in setOf(ApprovalStatus.AWAITING_PARTNERS, ApprovalStatus.PENDING) &&
                 it.targetEmail.equals(clean, ignoreCase = true)
         }
-        if (alreadyPending) {
+        val alreadyPendingSoloInvite = pendingSoloInvites.any {
+            it.isPending() && it.email.equals(clean, ignoreCase = true)
+        }
+        if (alreadyPendingApproval || alreadyPendingSoloInvite) {
             return AddPersonValidationError.DuplicatePending
         }
         return null
@@ -224,15 +270,97 @@ class ApprovalsViewModel(
         }
     }
 
+    /**
+     * Solo mode instant sharing: adds a person immediately with chosen role (Can edit / Can view),
+     * no partner approval required.
+     */
+    fun addSoloPerson(
+        list: SharedList,
+        owner: UserProfile,
+        targetEmail: String,
+        role: MemberRole,
+        onSuccess: () -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            isMutating.value = true
+            errorMessage.value = null
+            val result = listsRepository.createSoloListInvite(
+                list = list,
+                owner = owner,
+                targetEmail = targetEmail,
+                role = role,
+                notificationsRepository = notificationsRepository,
+            )
+            isMutating.value = false
+            result.onSuccess { onSuccess() }
+                .onFailure { err -> errorMessage.value = err.localizedMessage }
+        }
+    }
+
+    fun changeSoloMemberRole(
+        list: SharedList,
+        targetUid: String,
+        newRole: MemberRole,
+        actorName: String,
+        onSuccess: () -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            isMutating.value = true
+            errorMessage.value = null
+            val result = listsRepository.updateSoloMemberRole(
+                list = list,
+                targetUid = targetUid,
+                newRole = newRole,
+                actorName = actorName,
+                notificationsRepository = notificationsRepository,
+            )
+            isMutating.value = false
+            result.onSuccess { onSuccess() }
+                .onFailure { err -> errorMessage.value = err.localizedMessage }
+        }
+    }
+
+    fun updateSoloInviteRole(
+        listId: String,
+        inviteId: String,
+        newRole: MemberRole,
+        onSuccess: () -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            isMutating.value = true
+            errorMessage.value = null
+            val result = listsRepository.updateSoloInviteRole(listId, inviteId, newRole)
+            isMutating.value = false
+            result.onSuccess { onSuccess() }
+                .onFailure { err -> errorMessage.value = err.localizedMessage }
+        }
+    }
+
+    fun revokeSoloInvite(
+        listId: String,
+        inviteId: String,
+        onSuccess: () -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            isMutating.value = true
+            errorMessage.value = null
+            val result = listsRepository.revokeSoloInvite(listId, inviteId)
+            isMutating.value = false
+            result.onSuccess { onSuccess() }
+                .onFailure { err -> errorMessage.value = err.localizedMessage }
+        }
+    }
+
     fun approveRequest(
         approval: CollaboratorApproval,
         approver: UserProfile,
+        grantedRole: MemberRole = MemberRole.EDITOR,
         onSuccess: (fullyApproved: Boolean) -> Unit = {},
     ) {
         viewModelScope.launch {
             isMutating.value = true
             errorMessage.value = null
-            val result = approvalsRepository.approveRequest(approval, approver)
+            val result = approvalsRepository.approveRequest(approval, approver, grantedRole)
             isMutating.value = false
             result.onSuccess { fullyApproved -> onSuccess(fullyApproved) }
                 .onFailure { err -> errorMessage.value = err.localizedMessage }

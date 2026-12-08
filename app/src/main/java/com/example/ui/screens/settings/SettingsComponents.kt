@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.motion.JustUsMotion
 import com.example.core.motion.LocalReduceMotion
+import com.example.core.ui.JustUsHaptics
 
 /**
  * Material You Pro grouped Settings card with animated expand/collapse,
@@ -154,7 +156,7 @@ internal fun ExpandableSettingsSection(
                 } else {
                     shrinkVertically(
                         animationSpec = JustUsMotion.responsiveSpring(false),
-                    ) + fadeOut(JustUsMotion.fastTween(false, 120))
+                    ) + fadeOut(JustUsMotion.fastTween(false, 150))
                 },
             ) {
                 Column(
@@ -185,6 +187,7 @@ internal fun SettingsSwitchRow(
     leadingIconTint: Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier,
 ) {
+    val view = LocalView.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -222,7 +225,10 @@ internal fun SettingsSwitchRow(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = { newValue ->
+                JustUsHaptics.lightTap(view)
+                onCheckedChange(newValue)
+            },
             enabled = enabled,
             modifier = Modifier.testTag(switchTestTag),
         )

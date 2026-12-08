@@ -132,13 +132,24 @@ fun harmonizeListColor(
     val harmonized = harmonizeHue(designColor = rawColor, sourceColor = schemePrimary)
 
     return if (darkTheme) {
-        val accent = lerp(harmonized, Color.White, 0.24f)
-        val onAccent = if (accent.luminance() > 0.5f) Color(0xFF10121B) else Color.White
-        val container = lerp(harmonized, Color(0xFF151722), 0.68f)
-        val onContainer = lerp(harmonized, Color.White, 0.80f)
         val cardSurface = lerp(baseSurfaceLow, harmonized, 0.14f)
-        val appBarSurface = lerp(baseSurfaceLow, harmonized, 0.26f)
-        val appBarScrolledSurface = lerp(baseSurfaceHigh, harmonized, 0.34f)
+        val rawAccent = lerp(harmonized, Color.White, 0.26f)
+        val accent = ensureMinContrast(
+            foreground = rawAccent,
+            background = cardSurface,
+            minRatio = WCAG_AA_TEXT_CONTRAST,
+            preferLighten = true,
+        )
+        val onAccent = pickAccessibleOnColor(accent)
+        val container = lerp(harmonized, Color(0xFF151722), 0.72f)
+        val onContainer = ensureMinContrast(
+            foreground = lerp(harmonized, Color.White, 0.82f),
+            background = container,
+            minRatio = WCAG_AA_TEXT_CONTRAST,
+            preferLighten = true,
+        )
+        val appBarSurface = lerp(baseSurfaceLow, harmonized, 0.24f)
+        val appBarScrolledSurface = lerp(baseSurfaceHigh, harmonized, 0.32f)
         HarmonizedListColorTokens(
             sourceHex = normalized,
             accent = accent,
@@ -150,13 +161,24 @@ fun harmonizeListColor(
             appBarScrolledSurface = appBarScrolledSurface,
         )
     } else {
-        val accent = harmonized
-        val onAccent = if (accent.luminance() > 0.58f) Color(0xFF12131C) else Color.White
-        val container = lerp(harmonized, Color.White, 0.84f)
-        val onContainer = lerp(harmonized, Color(0xFF12131C), 0.56f)
         val cardSurface = lerp(baseSurfaceLow, harmonized, 0.08f)
-        val appBarSurface = lerp(Color.White, harmonized, 0.16f)
-        val appBarScrolledSurface = lerp(Color.White, harmonized, 0.24f)
+        // Ensure accent itself is readable as text & iconography on cardSurface (AA 4.5:1)
+        val accent = ensureMinContrast(
+            foreground = harmonized,
+            background = cardSurface,
+            minRatio = WCAG_AA_TEXT_CONTRAST,
+            preferLighten = false,
+        )
+        val onAccent = pickAccessibleOnColor(accent)
+        val container = lerp(harmonized, Color.White, 0.85f)
+        val onContainer = ensureMinContrast(
+            foreground = lerp(harmonized, Color(0xFF10121B), 0.58f),
+            background = container,
+            minRatio = WCAG_AA_TEXT_CONTRAST,
+            preferLighten = false,
+        )
+        val appBarSurface = lerp(Color.White, harmonized, 0.14f)
+        val appBarScrolledSurface = lerp(Color.White, harmonized, 0.22f)
         HarmonizedListColorTokens(
             sourceHex = normalized,
             accent = accent,

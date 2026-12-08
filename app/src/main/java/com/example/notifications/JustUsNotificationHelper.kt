@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.data.model.AppNotification
+import com.example.data.model.MemberRole
 import com.example.data.model.NotificationType
 import com.example.data.model.ReminderChannel
 import com.example.data.model.UserNotificationPrefs
@@ -330,6 +331,24 @@ object JustUsNotificationHelper {
             NotificationType.MEMBER_REMOVED -> {
                 context.getString(R.string.notif_member_removed_title) to
                     context.getString(R.string.notif_member_removed_body, actor, listTitle)
+            }
+            NotificationType.MEMBER_ROLE_CHANGED -> {
+                val roleLabel = context.getString(MemberRole.fromWire(notification.memberRole).labelRes)
+                context.getString(R.string.notif_member_role_changed_title) to
+                    context.getString(R.string.notif_member_role_changed_body, actor, listTitle, roleLabel)
+            }
+            NotificationType.SOLO_MEMBER_ADDED -> {
+                val roleLabel = context.getString(MemberRole.fromWire(notification.memberRole).labelRes)
+                context.getString(R.string.notif_solo_member_added_title) to
+                    context.getString(R.string.notif_solo_member_added_body, actor, listTitle, roleLabel)
+            }
+            NotificationType.SOLO_ACCESS_REQUESTED -> {
+                context.getString(R.string.notif_solo_access_requested_title) to
+                    context.getString(R.string.notif_solo_access_requested_body, actor, target, listTitle)
+            }
+            NotificationType.PARTNER_SWITCHED_SOLO -> {
+                context.getString(R.string.notif_partner_switched_solo_title) to
+                    context.getString(R.string.notif_partner_switched_solo_body, actor)
             }
             NotificationType.ITEM_ADDED -> {
                 context.getString(R.string.notif_item_added_title, listTitle) to

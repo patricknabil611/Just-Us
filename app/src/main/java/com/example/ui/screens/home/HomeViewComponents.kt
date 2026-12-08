@@ -683,6 +683,7 @@ internal fun HomeFilterRows(
     archivedCount: Int,
     myColorId: PartnerColorId,
     partner: PartnerSummary?,
+    isSoloMode: Boolean = false,
     onClearCategories: () -> Unit,
     onToggleCategory: (String) -> Unit,
     onSelectScopeFilter: (ListScopeFilter) -> Unit,
@@ -782,21 +783,23 @@ internal fun HomeFilterRows(
                 .fillMaxWidth()
                 .testTag("home_extra_filter_row"),
         ) {
-            item(key = "extra_private_only") {
-                FilterChip(
-                    selected = actionState.scopeFilter == ListScopeFilter.PRIVATE,
-                    onClick = { onSelectScopeFilter(ListScopeFilter.PRIVATE) },
-                    label = { Text(stringResource(R.string.home_filter_private_only)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Lock,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.testTag("home_filter_private_only"),
-                )
+            if (!isSoloMode) {
+                item(key = "extra_private_only") {
+                    FilterChip(
+                        selected = actionState.scopeFilter == ListScopeFilter.PRIVATE,
+                        onClick = { onSelectScopeFilter(ListScopeFilter.PRIVATE) },
+                        label = { Text(stringResource(R.string.home_filter_private_only)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.testTag("home_filter_private_only"),
+                    )
+                }
             }
             item(key = "extra_shared_only") {
                 FilterChip(
@@ -826,24 +829,26 @@ internal fun HomeFilterRows(
                     modifier = Modifier.testTag("home_filter_assigned_me"),
                 )
             }
-            item(key = "extra_assigned_partner") {
-                val label = if (partner != null) {
-                    stringResource(R.string.home_filter_assigned_partner_named, partner.firstName)
-                } else {
-                    stringResource(R.string.home_filter_assigned_partner)
+            if (!isSoloMode) {
+                item(key = "extra_assigned_partner") {
+                    val label = if (partner != null) {
+                        stringResource(R.string.home_filter_assigned_partner_named, partner.firstName)
+                    } else {
+                        stringResource(R.string.home_filter_assigned_partner)
+                    }
+                    FilterChip(
+                        selected = actionState.assigneeFilter == AssigneeFilter.PARTNER,
+                        onClick = { onSelectAssigneeFilter(AssigneeFilter.PARTNER) },
+                        label = { Text(label) },
+                        leadingIcon = {
+                            ColorDotIcon(
+                                color = partnerSwatch?.accent ?: MaterialTheme.colorScheme.tertiary,
+                            )
+                        },
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.testTag("home_filter_assigned_partner"),
+                    )
                 }
-                FilterChip(
-                    selected = actionState.assigneeFilter == AssigneeFilter.PARTNER,
-                    onClick = { onSelectAssigneeFilter(AssigneeFilter.PARTNER) },
-                    label = { Text(label) },
-                    leadingIcon = {
-                        ColorDotIcon(
-                            color = partnerSwatch?.accent ?: MaterialTheme.colorScheme.tertiary,
-                        )
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.testTag("home_filter_assigned_partner"),
-                )
             }
             if (archivedCount > 0 || actionState.scopeFilter == ListScopeFilter.ARCHIVED) {
                 item(key = "extra_archived") {

@@ -73,8 +73,11 @@ fun JustUsTheme(
         }
     }
 
+    val tonalNotesColors = if (darkTheme) DarkTonalNotesColors else LightTonalNotesColors
+
     CompositionLocalProvider(
         LocalPartnerColors provides partnerColors,
+        LocalTonalNotesColors provides tonalNotesColors,
         LocalAppTextSize provides textSize,
         LocalReduceMotion provides reduceMotion,
     ) {

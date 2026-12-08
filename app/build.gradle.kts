@@ -16,8 +16,8 @@ android {
     applicationId = "com.justus.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.2"
+    versionCode = 10
+    versionName = "26.06.26.4"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -141,3 +141,12 @@ dependencies {
   // "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
+
+tasks.register<Sync>("exportNamedApk") {
+  dependsOn("assembleDebug")
+  val appVersion = android.defaultConfig.versionName ?: "0.0.0.0"
+  from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
+  into(rootProject.layout.projectDirectory.dir("APK"))
+  rename { "Just Us - $appVersion.apk" }
+}
+

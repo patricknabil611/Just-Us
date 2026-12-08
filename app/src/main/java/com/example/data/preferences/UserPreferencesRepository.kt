@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AppMode
 import com.example.notifications.LocalReminderStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -77,6 +78,7 @@ class UserPreferencesRepository(context: Context) {
                 dailyBackgroundUpdateCheck = prefs[KEY_DAILY_BACKGROUND_UPDATE_CHECK] ?: false,
                 lastUpdateCheckAtMillis = prefs[KEY_LAST_UPDATE_CHECK_AT] ?: 0L,
                 lastNotifiedUpdateTag = prefs[KEY_LAST_NOTIFIED_UPDATE_TAG] ?: "",
+                cachedAppMode = AppMode.fromWireOrNull(prefs[KEY_CACHED_APP_MODE]),
             )
         }
 
@@ -191,6 +193,16 @@ class UserPreferencesRepository(context: Context) {
         }
     }
 
+    suspend fun setCachedAppMode(mode: AppMode?) {
+        dataStore.edit { prefs ->
+            if (mode == null) {
+                prefs.remove(KEY_CACHED_APP_MODE)
+            } else {
+                prefs[KEY_CACHED_APP_MODE] = mode.wireValue
+            }
+        }
+    }
+
     private companion object {
         val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
@@ -210,5 +222,6 @@ class UserPreferencesRepository(context: Context) {
         val KEY_DAILY_BACKGROUND_UPDATE_CHECK = booleanPreferencesKey("daily_background_update_check")
         val KEY_LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
         val KEY_LAST_NOTIFIED_UPDATE_TAG = stringPreferencesKey("last_notified_update_tag")
+        val KEY_CACHED_APP_MODE = stringPreferencesKey("cached_app_mode")
     }
 }

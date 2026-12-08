@@ -1,92 +1,37 @@
 package com.example.ui.screens.lists
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.CalendarToday
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DragHandle
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -98,51 +43,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.motion.JustUsMotion
 import com.example.core.motion.LocalReduceMotion
-import com.example.core.ui.JustUsEmptyState
 import com.example.core.ui.JustUsErrorState
+import com.example.core.ui.JustUsHaptics
 import com.example.core.ui.UiState
+import com.example.data.auth.findActivity
 import com.example.data.model.ExtraMemberSummary
-import com.example.data.model.ItemPriority
 import com.example.data.model.ItemReminder
 import com.example.data.model.ListCategory
+import com.example.data.model.ListInvite
 import com.example.data.model.ListItem
-import com.example.data.model.PartnerSummary
+import com.example.data.model.MemberRole
+import com.example.data.model.ReminderStatus
 import com.example.data.model.SharedList
 import com.example.data.model.UserNotificationPrefs
-import com.example.data.model.UserProfile
 import com.example.data.model.buildListMemberOptions
-import com.example.data.auth.findActivity
 import com.example.security.AppLockUiState
 import com.example.security.AppLockViewModel
 import com.example.security.BiometricAuthManager
@@ -150,13 +78,8 @@ import com.example.security.BiometricAuthResult
 import com.example.share.JustUsShareLinks
 import com.example.ui.components.ItemEditorSheet
 import com.example.ui.components.ListEditorSheet
-import com.example.ui.components.ListItemsShimmerSkeleton
-import com.example.ui.components.PartnerAvatar
 import com.example.ui.components.ReminderEditorSheet
-import com.example.ui.components.formatDueTimestamp
-import com.example.ui.components.localizedCategoryLabel
-import com.example.ui.screens.home.CollaboratorRolePill
-import com.example.ui.screens.home.PendingRequestsStatusChip
+import com.example.ui.components.SoloShareListSheet
 import com.example.ui.screens.lock.NoDeviceSecurityDialog
 import com.example.ui.screens.lock.PrivateListLockedGate
 import com.example.ui.screens.reminders.RemindersViewModel
@@ -164,18 +87,22 @@ import com.example.ui.screens.requests.AddPersonValidationError
 import com.example.ui.screens.requests.ApprovalsUiState
 import com.example.ui.session.SessionData
 import com.example.ui.theme.ListColorPresets
-import com.example.ui.theme.LocalPartnerColors
+import com.example.ui.theme.LocalTonalNotesColors
 import com.example.ui.theme.rememberHarmonizedListColors
+import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Date
 
 /**
- * List Detail Screen featuring:
- * - Large collapsing top app bar tinted with the harmonized list color
- * - Shimmer skeleton loading & friendly illustrated empty state
- * - Active items with swipe-to-done, swipe-to-delete + undo snackbar, drag-to-reorder,
- *   animated checkbox, due date chip, and harmonized user tag chip
- * - Collapsible animated "Done" section with strikethrough
- * - Quick-add bar pinned above navigation bar / IME
+ * Tonal Notes List Detail Screen:
+ * - Warm paper-like light background & matching deep neutral dark background
+ * - Minimal top bar (back + overflow menu only), large inline-editable 30sp list title,
+ *   summary + progress ring, and instant filter chips (All / You / Partner / Done)
+ * - Soft blue ("You") and pink ("Partner") tonal item rows with inline editing, 1-level sub-items,
+ *   long-press drag reordering (sub-items move with parent), swipe right=done / swipe left=delete
+ *   with 5-second Undo snackbar, fast inline "+ Add item" with multi-line paste splitting,
+ *   collapsible "N completed items" section (collapsed by default), and a 5-button keyboard toolbar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -191,6 +118,13 @@ fun ListDetailScreen(
     onRequestAddPerson: (SharedList, String, () -> Unit) -> Unit = { _, _, _ -> },
     onRemoveExtraMember: (SharedList, ExtraMemberSummary) -> Unit = { _, _ -> },
     onCancelPendingRequest: (String) -> Unit = {},
+    validateSoloAddEmail: (SharedList, String, List<ListInvite>) -> AddPersonValidationError? = { list, email, _ ->
+        validateAddPersonEmail(list, email)
+    },
+    onAddSoloPerson: (SharedList, String, MemberRole, () -> Unit) -> Unit = { _, _, _, _ -> },
+    onChangeSoloMemberRole: (SharedList, ExtraMemberSummary, MemberRole) -> Unit = { _, _, _ -> },
+    onUpdateSoloInviteRole: (String, ListInvite, MemberRole) -> Unit = { _, _, _ -> },
+    onRevokeSoloInvite: (String, ListInvite) -> Unit = { _, _ -> },
     remindersViewModel: RemindersViewModel? = null,
     initialItemId: String? = null,
     appLockViewModel: AppLockViewModel? = null,
@@ -202,41 +136,63 @@ fun ListDetailScreen(
     val appLockState by (appLockViewModel?.uiState ?: remember { flowOf(AppLockUiState()) })
         .collectAsStateWithLifecycle(initialValue = AppLockUiState())
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val snackbarHostState = remember { SnackbarHostState() }
     val reduceMotion = LocalReduceMotion.current
+    val tonalColors = LocalTonalNotesColors.current
     val localizedContext = LocalContext.current
     val hostView = LocalView.current
 
     val myProfile = sessionData.profile
-    val partner = remember(sessionData.couple, myProfile.uid) {
-        sessionData.couple?.otherPartner(myProfile.uid)
+    val isSoloMode = myProfile.isSoloMode()
+    val partner = remember(sessionData.couple, myProfile.uid, isSoloMode) {
+        if (isSoloMode) null else sessionData.couple?.otherPartner(myProfile.uid)
     }
 
-    // Pop back cleanly if the list was deleted
     LaunchedEffect(actionState.listDeletedOrClosed) {
-        if (actionState.listDeletedOrClosed) {
-            onBack()
-        }
+        if (actionState.listDeletedOrClosed) onBack()
     }
 
-    // Handle snackbars including Delete -> Undo restoration
+    // Snackbars: 5-second Delete -> Undo, plus "Mark parent done" when all sub-items finish
     val snackbarEvent = actionState.snackbarEvent
     LaunchedEffect(snackbarEvent?.id) {
         if (snackbarEvent != null) {
-            val message = localizedContext.getString(snackbarEvent.messageRes)
+            val message = if (snackbarEvent.formatArg != null) {
+                localizedContext.getString(snackbarEvent.messageRes, snackbarEvent.formatArg)
+            } else {
+                localizedContext.getString(snackbarEvent.messageRes)
+            }
             val undoItem = snackbarEvent.deletedItemToUndo
-            val result = snackbarHostState.showSnackbar(
-                message = message,
-                actionLabel = if (undoItem != null) {
-                    localizedContext.getString(R.string.item_undo_action)
-                } else {
-                    null
-                },
-                duration = if (undoItem != null) SnackbarDuration.Long else SnackbarDuration.Short,
-            )
-            if (result == SnackbarResult.ActionPerformed && undoItem != null) {
-                viewModel.undoDeleteItem(undoItem)
+            val parentToMark = snackbarEvent.parentItemToMarkDone
+            val actionLabel = when {
+                undoItem != null -> localizedContext.getString(R.string.item_undo_action)
+                parentToMark != null -> localizedContext.getString(R.string.tonal_mark_parent_done_action)
+                else -> null
+            }
+            val result = if (undoItem != null) {
+                val timed = withTimeoutOrNull(DELETE_UNDO_SNACKBAR_MS) {
+                    snackbarHostState.showSnackbar(
+                        message = message,
+                        actionLabel = actionLabel,
+                        duration = SnackbarDuration.Indefinite,
+                    )
+                }
+                if (timed == null) {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                }
+                timed
+            } else {
+                snackbarHostState.showSnackbar(
+                    message = message,
+                    actionLabel = actionLabel,
+                    duration = if (actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                )
+            }
+            if (result == SnackbarResult.ActionPerformed) {
+                if (undoItem != null) {
+                    viewModel.undoDeleteItem(undoItem)
+                } else if (parentToMark != null) {
+                    viewModel.toggleItemDone(parentToMark)
+                }
             }
             viewModel.consumeSnackbar()
         }
@@ -245,10 +201,18 @@ fun ListDetailScreen(
     val loadedData = (detailUiState as? UiState.Success)?.data
     val currentList = loadedData?.list
     val canManageList = currentList?.isPartnerForUser(myProfile.uid, sessionData.couple) ?: false
+    val canEditItems = currentList?.canEditItemsForUser(myProfile.uid, sessionData.couple) ?: false
+    val isViewer = currentList?.isViewerForUser(myProfile.uid, sessionData.couple) ?: false
+    val canInstantShareSolo = currentList != null &&
+        isSoloMode &&
+        currentList.isSoloList() &&
+        currentList.ownerUid == myProfile.uid &&
+        !currentList.isPrivate
+    val canAssignPartner = !isSoloMode && currentList?.isPrivate == false && partner != null
     val listColorHex = currentList?.colorHex ?: ListColorPresets.DEFAULT_HEX
     val listTokens = rememberHarmonizedListColors(listColorHex)
 
-    // Re-lock this private list whenever the user leaves ListDetailScreen
+    // Re-lock private list upon leaving ListDetailScreen
     val currentListId = currentList?.id
     DisposableEffect(currentListId, appLockViewModel) {
         onDispose {
@@ -258,6 +222,7 @@ fun ListDetailScreen(
         }
     }
 
+    // Private list biometric lock gate (unchanged security behavior)
     val isPrivateGateLocked = currentList?.isPrivate == true &&
         requireAuthForPrivateLists &&
         currentList.id !in appLockState.unlockedPrivateListIds
@@ -336,7 +301,6 @@ fun ListDetailScreen(
             }
         }
 
-        // Prompt once automatically as soon as the app itself is unlocked
         LaunchedEffect(currentList.id, appLockState.isAppLocked) {
             if (!appLockState.isAppLocked && !gateAutoPrompted && !appLockState.isAuthPromptInProgress) {
                 gateAutoPrompted = true
@@ -361,7 +325,7 @@ fun ListDetailScreen(
         return
     }
 
-    // Deep link handling: open the exact item editor once loaded and unlocked
+    // Deep-link item opening
     var handledDeepLinkItemId by remember(initialItemId) { mutableStateOf<String?>(null) }
     LaunchedEffect(initialItemId, loadedData, isPrivateGateLocked) {
         if (isPrivateGateLocked) return@LaunchedEffect
@@ -375,9 +339,15 @@ fun ListDetailScreen(
         }
     }
 
-    var showOverflowMenu by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
+    // Dialog & sheet states
+    var showSortDialog by remember { mutableStateOf(false) }
+    var showDeleteCompletedConfirm by remember { mutableStateOf(false) }
+    var showSoloShareSheet by remember { mutableStateOf(false) }
+    var datePickerItem by remember { mutableStateOf<ListItem?>(null) }
+    var datePickerForDraft by remember { mutableStateOf(false) }
+    var directReminderTarget by remember { mutableStateOf<Pair<ListItem, ItemReminder?>?>(null) }
     var reminderEditorContext by remember { mutableStateOf<Pair<ItemReminder?, Long?>?>(null) }
+
     val memberOptions = remember(currentList, myProfile, sessionData.couple) {
         buildListMemberOptions(currentList, myProfile, sessionData.couple)
     }
@@ -386,52 +356,234 @@ fun ListDetailScreen(
     val remindersActionState by (remindersViewModel?.actionState ?: remember { flowOf(null) })
         .collectAsStateWithLifecycle(initialValue = null)
 
-    // Local optimistic ordering during drag-to-reorder
+    // Optimistic ordering during long-press drag-to-reorder
     val serverActiveItems = loadedData?.activeItems.orEmpty()
+    val completedItems = loadedData?.completedItems.orEmpty()
+    val allItems = remember(serverActiveItems, completedItems) { serverActiveItems + completedItems }
     var localActiveItems by remember(serverActiveItems) { mutableStateOf(serverActiveItems) }
     var draggingItemId by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    var avgItemHeightPx by remember { mutableIntStateOf(160) }
+    var avgItemHeightPx by remember { mutableIntStateOf(136) }
 
-    // Quick-add state
-    var quickAddText by remember { mutableStateOf("") }
-    // Default quick-add assignment: Both when shared & paired, otherwise Me
-    var quickAssignMode by remember(currentList?.id, currentList?.isPrivate, partner?.uid) {
-        mutableStateOf(
-            if (currentList != null && !currentList.isPrivate && partner != null) {
-                QuickAssignMode.BOTH
-            } else {
-                QuickAssignMode.ME
-            },
+    // Inline editing & fast-add draft state
+    var focusedItemId by remember { mutableStateOf<String?>(null) }
+    var focusRequestTargetId by remember { mutableStateOf<String?>(null) }
+    var focusRequestNonce by remember { mutableIntStateOf(0) }
+
+    var isComposingDraft by remember { mutableStateOf(false) }
+    var draftInsertAfterId by remember { mutableStateOf<String?>(null) }
+    var draftText by remember { mutableStateOf("") }
+    var draftParentId by remember { mutableStateOf<String?>(null) }
+    var draftAssigneeUids by remember { mutableStateOf<List<String>>(emptyList()) }
+    var draftDueDateMillis by remember { mutableStateOf<Long?>(null) }
+    var draftFocusNonce by remember { mutableIntStateOf(0) }
+    var isDraftFocused by remember { mutableStateOf(false) }
+
+    val hierarchyRows = remember(localActiveItems, allItems, actionState.activeSort, myProfile.uid, partner?.uid) {
+        TonalNotesHelpers.buildHierarchy(
+            activeItems = localActiveItems,
+            allItems = allItems,
+            sort = actionState.activeSort,
+            currentUserId = myProfile.uid,
+            partnerUid = partner?.uid,
         )
     }
 
-    if (showDeleteConfirm && currentList != null && canManageList) {
+    val visibleActiveRows = remember(hierarchyRows, actionState.activeFilter, myProfile.uid, partner?.uid) {
+        TonalNotesHelpers.filterActiveRows(
+            rows = hierarchyRows,
+            filter = actionState.activeFilter,
+            currentUserId = myProfile.uid,
+            partnerUid = partner?.uid,
+        )
+    }
+
+    val visibleCompletedItems = remember(completedItems, actionState.activeFilter, myProfile.uid, partner?.uid) {
+        TonalNotesHelpers.filterCompletedItems(
+            completedItems = completedItems,
+            filter = actionState.activeFilter,
+            currentUserId = myProfile.uid,
+            partnerUid = partner?.uid,
+        )
+    }
+
+    val focusedItem = remember(focusedItemId, allItems) {
+        focusedItemId?.let { id -> allItems.firstOrNull { it.id == id } }
+    }
+    val focusedDisplayRow = remember(focusedItemId, hierarchyRows) {
+        focusedItemId?.let { id -> hierarchyRows.firstOrNull { it.item.id == id } }
+    }
+
+    fun resolveUidsForAssignee(kind: TonalAssigneeKind): List<String> = when (kind) {
+        TonalAssigneeKind.YOU -> listOf(myProfile.uid)
+        TonalAssigneeKind.PARTNER -> listOfNotNull(partner?.uid)
+        TonalAssigneeKind.BOTH -> listOfNotNull(myProfile.uid, partner?.uid)
+        TonalAssigneeKind.NONE -> emptyList()
+    }
+
+    fun triggerShareList() {
+        val list = currentList ?: return
+        if (list.isPrivate) return
+        if (canInstantShareSolo) {
+            showSoloShareSheet = true
+        } else {
+            viewModel.ensureShareLinkMetadata(list, sessionData.couple)
+            JustUsShareLinks.shareListViaSystemSheet(
+                context = localizedContext,
+                list = list,
+            )
+        }
+    }
+
+    fun startDraft(
+        insertAfterId: String?,
+        parentId: String?,
+        defaultAssignees: List<String>,
+    ) {
+        focusedItemId = null
+        draftInsertAfterId = insertAfterId
+        draftParentId = parentId
+        draftAssigneeUids = defaultAssignees
+        draftDueDateMillis = null
+        draftText = ""
+        isComposingDraft = true
+        isDraftFocused = true
+        draftFocusNonce += 1
+    }
+
+    // Dialogs & sheets
+    if (showSortDialog) {
+        TonalSortDialog(
+            selectedSort = actionState.activeSort,
+            onSelect = { viewModel.setSort(it) },
+            onDismiss = { showSortDialog = false },
+        )
+    }
+
+    if (showDeleteCompletedConfirm) {
         AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
+            onDismissRequest = { showDeleteCompletedConfirm = false },
             shape = MaterialTheme.shapes.extraLarge,
-            title = { Text(text = stringResource(R.string.list_delete_dialog_title, currentList.title)) },
-            text = { Text(text = stringResource(R.string.list_delete_dialog_body)) },
+            title = { Text(stringResource(R.string.tonal_delete_completed_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.tonal_delete_completed_message,
+                        completedItems.size,
+                    ),
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
-                        showDeleteConfirm = false
-                        viewModel.deleteCurrentList()
+                        showDeleteCompletedConfirm = false
+                        viewModel.deleteAllCompleted()
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
-                    modifier = Modifier.testTag("confirm_delete_list_button"),
+                    modifier = Modifier.testTag("tonal_confirm_delete_completed_button"),
                 ) {
-                    Text(text = stringResource(R.string.list_delete_confirm))
+                    Text(stringResource(R.string.tonal_delete_completed_confirm))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text(text = stringResource(R.string.settings_cancel))
+                TextButton(onClick = { showDeleteCompletedConfirm = false }) {
+                    Text(stringResource(R.string.settings_cancel))
                 }
             },
+        )
+    }
+
+    val activeDateTarget = datePickerItem
+    if (activeDateTarget != null || datePickerForDraft) {
+        val initialMillis = if (datePickerForDraft) {
+            draftDueDateMillis
+        } else {
+            activeDateTarget?.dueDate?.toDate()?.time
+        }
+        TonalDatePickerDialog(
+            initialMillis = initialMillis,
+            onConfirm = { pickedMillis ->
+                if (datePickerForDraft) {
+                    draftDueDateMillis = pickedMillis
+                } else if (activeDateTarget != null) {
+                    viewModel.updateItemDueDate(
+                        item = activeDateTarget,
+                        dueDate = pickedMillis?.let { Timestamp(Date(it)) },
+                    )
+                }
+                datePickerItem = null
+                datePickerForDraft = false
+            },
+            onDismiss = {
+                datePickerItem = null
+                datePickerForDraft = false
+            },
+        )
+    }
+
+    val directRem = directReminderTarget
+    if (directRem != null && currentList != null && remindersViewModel != null && canEditItems) {
+        val (targetItem, existingRem) = directRem
+        ReminderEditorSheet(
+            existingReminder = existingRem,
+            itemTitle = targetItem.title,
+            itemDueDateMillis = targetItem.dueDate?.toDate()?.time,
+            memberOptions = memberOptions,
+            userNotificationPrefs = userNotificationPrefs,
+            isSaving = remindersActionState?.isSaving == true,
+            onDismiss = { directReminderTarget = null },
+            onDelete = existingRem?.let { rem ->
+                {
+                    remindersViewModel.deleteReminder(rem) { ok ->
+                        if (ok) directReminderTarget = null
+                    }
+                }
+            },
+            onSave = { remindAtMillis, repeat, customDays, repeatUntilMillis, notifyUids, msg, channel, snoozeMins ->
+                remindersViewModel.saveReminder(
+                    list = currentList,
+                    item = targetItem,
+                    existingReminderId = existingRem?.id,
+                    remindAtMillis = remindAtMillis,
+                    repeat = repeat,
+                    customIntervalDays = customDays,
+                    repeatUntilMillis = repeatUntilMillis,
+                    notifyUids = notifyUids,
+                    message = msg,
+                    channel = channel,
+                    snoozeMinutes = snoozeMins,
+                    onComplete = { ok ->
+                        if (ok) directReminderTarget = null
+                    },
+                )
+            },
+            isSoloMode = isSoloMode,
+        )
+    }
+
+    if (showSoloShareSheet && currentList != null && canInstantShareSolo) {
+        val soloInvites = loadedData?.soloInvites.orEmpty()
+        SoloShareListSheet(
+            list = currentList,
+            soloInvites = soloInvites,
+            isMutating = approvalsUiState.isMutating,
+            validateEmail = { email -> validateSoloAddEmail(currentList, email, soloInvites) },
+            onAddPerson = { email, role, onDone -> onAddSoloPerson(currentList, email, role, onDone) },
+            onChangeMemberRole = { member, newRole -> onChangeSoloMemberRole(currentList, member, newRole) },
+            onRemoveMember = { member -> onRemoveExtraMember(currentList, member) },
+            onUpdateInviteRole = { invite, newRole -> onUpdateSoloInviteRole(currentList.id, invite, newRole) },
+            onRevokeInvite = { invite -> onRevokeSoloInvite(currentList.id, invite) },
+            onShareLink = {
+                viewModel.ensureShareLinkMetadata(currentList, null)
+                JustUsShareLinks.shareListViaSystemSheet(
+                    context = localizedContext,
+                    list = currentList,
+                )
+            },
+            onDismiss = { showSoloShareSheet = false },
         )
     }
 
@@ -439,7 +591,7 @@ fun ListDetailScreen(
         ListEditorSheet(
             existingList = currentList,
             currentUserId = myProfile.uid,
-            isPaired = sessionData.couple != null,
+            isPaired = !isSoloMode && sessionData.couple != null,
             categories = categories,
             isSaving = actionState.isSaving,
             onDismiss = viewModel::dismissListSettings,
@@ -452,7 +604,7 @@ fun ListDetailScreen(
                     colorHex = colorHex,
                     category = category,
                     isPrivate = isPrivate,
-                    couple = sessionData.couple,
+                    couple = if (isSoloMode && currentList.isSoloList()) null else sessionData.couple,
                     notifyOnActivity = notifyOnActivity,
                     activityNotifyUids = activityNotifyUids,
                 )
@@ -461,10 +613,22 @@ fun ListDetailScreen(
             couple = sessionData.couple,
             pendingApprovals = approvalsUiState.pendingApprovalsForList(currentList.id),
             isMutatingPeople = approvalsUiState.isMutating,
-            validateAddPersonEmail = { email -> validateAddPersonEmail(currentList, email) },
+            validateAddPersonEmail = { email ->
+                if (currentList.isSoloList()) {
+                    validateSoloAddEmail(currentList, email, loadedData?.soloInvites.orEmpty())
+                } else {
+                    validateAddPersonEmail(currentList, email)
+                }
+            },
             onRequestAddPerson = { email, onSent -> onRequestAddPerson(currentList, email, onSent) },
             onRemoveExtraMember = { member -> onRemoveExtraMember(currentList, member) },
             onCancelPendingRequest = onCancelPendingRequest,
+            isSoloMode = isSoloMode,
+            soloInvites = loadedData?.soloInvites.orEmpty(),
+            onAddSoloPerson = { email, role, onDone -> onAddSoloPerson(currentList, email, role, onDone) },
+            onChangeSoloMemberRole = { member, role -> onChangeSoloMemberRole(currentList, member, role) },
+            onUpdateSoloInviteRole = { invite, role -> onUpdateSoloInviteRole(currentList.id, invite, role) },
+            onRevokeSoloInvite = { invite -> onRevokeSoloInvite(currentList.id, invite) },
         )
     }
 
@@ -476,13 +640,12 @@ fun ListDetailScreen(
         }
         val itemReminders by itemRemindersFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
-        // Automatically record "Seen by {name}" when a recipient opens an item with a due/fired reminder
         LaunchedEffect(editingItem.id, itemReminders) {
             val nowMillis = System.currentTimeMillis()
             itemReminders.forEach { rem ->
                 val targetsMe = myProfile.uid in rem.notifyUids
-                val isFiredOrDue = rem.resolvedStatus() == com.example.data.model.ReminderStatus.FIRED ||
-                    (rem.resolvedStatus() == com.example.data.model.ReminderStatus.ACTIVE && rem.remindAtMillis() <= nowMillis)
+                val isFiredOrDue = rem.resolvedStatus() == ReminderStatus.FIRED ||
+                    (rem.resolvedStatus() == ReminderStatus.ACTIVE && rem.remindAtMillis() <= nowMillis)
                 if (targetsMe && isFiredOrDue && myProfile.uid !in rem.seenByUids && rem.id.isNotBlank()) {
                     remindersViewModel?.markReminderSeen(
                         listId = currentList.id,
@@ -522,15 +685,11 @@ fun ListDetailScreen(
             },
             memberOptions = memberOptions,
             itemReminders = itemReminders,
-            onAddReminderClick = { currentDueMillis ->
-                reminderEditorContext = null to currentDueMillis
-            },
+            onAddReminderClick = { currentDueMillis -> reminderEditorContext = null to currentDueMillis },
             onEditReminderClick = { existingReminder ->
                 reminderEditorContext = existingReminder to editingItem.dueDate?.toDate()?.time
             },
-            onDeleteReminderClick = { rem ->
-                remindersViewModel?.deleteReminder(rem)
-            },
+            onDeleteReminderClick = { rem -> remindersViewModel?.deleteReminder(rem) },
             onShareItem = if (!currentList.isPrivate) {
                 {
                     viewModel.ensureShareLinkMetadata(currentList, sessionData.couple)
@@ -543,10 +702,11 @@ fun ListDetailScreen(
             } else {
                 null
             },
+            isReadOnly = isViewer,
         )
 
         val activeReminderCtx = reminderEditorContext
-        if (activeReminderCtx != null && remindersViewModel != null) {
+        if (activeReminderCtx != null && remindersViewModel != null && canEditItems) {
             val (existingRem, currentDueMillis) = activeReminderCtx
             ReminderEditorSheet(
                 existingReminder = existingRem,
@@ -581,214 +741,131 @@ fun ListDetailScreen(
                         },
                     )
                 },
+                isSoloMode = isSoloMode,
             )
         }
     }
 
-    val duplicateSuffix = stringResource(R.string.list_duplicate_suffix)
+    val showKeyboardToolbar = canEditItems && currentList != null && (focusedItem != null || isComposingDraft)
 
     Scaffold(
         modifier = modifier
             .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection)
             .testTag("list_detail_screen"),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = tonalColors.paperBackground,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            LargeTopAppBar(
-                title = {
-                    val titleText = when {
-                        currentList != null -> "${currentList.icon} ${currentList.title}"
-                        loadedData?.accessDenied == true -> stringResource(R.string.app_name)
-                        else -> stringResource(R.string.state_loading)
-                    }
-                    Text(
-                        text = titleText,
-                        maxLines = if (scrollBehavior.state.collapsedFraction > 0.65f) 1 else 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("list_detail_title"),
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("list_detail_back_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back),
-                        )
-                    }
-                },
-                actions = {
-                    if (currentList != null && !currentList.isPrivate) {
-                        IconButton(
-                            onClick = {
-                                viewModel.ensureShareLinkMetadata(currentList, sessionData.couple)
-                                JustUsShareLinks.shareListViaSystemSheet(
-                                    context = localizedContext,
-                                    list = currentList,
-                                )
-                            },
-                            modifier = Modifier.testTag("list_detail_share_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Share,
-                                contentDescription = stringResource(R.string.cd_share_list),
-                            )
-                        }
-                    }
-                    if (currentList != null && canManageList) {
-                        IconButton(
-                            onClick = viewModel::openListSettings,
-                            modifier = Modifier.testTag("list_detail_settings_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Tune,
-                                contentDescription = stringResource(R.string.cd_list_settings),
-                            )
-                        }
-                        Box {
-                            IconButton(
-                                onClick = { showOverflowMenu = true },
-                                modifier = Modifier.testTag("list_detail_more_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MoreVert,
-                                    contentDescription = stringResource(R.string.cd_more_options),
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showOverflowMenu,
-                                onDismissRequest = { showOverflowMenu = false },
-                            ) {
-                                if (currentList.isPrivate) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = stringResource(R.string.share_private_disabled_notice),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Lock,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        },
-                                        enabled = false,
-                                        onClick = {},
-                                        modifier = Modifier.testTag("list_detail_private_share_notice"),
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            stringResource(
-                                                if (currentList.pinned) R.string.list_action_unpin else R.string.list_action_pin,
-                                            ),
-                                        )
-                                    },
-                                    leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        viewModel.togglePin(currentList)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.list_action_duplicate)) },
-                                    leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        viewModel.duplicateList(currentList, duplicateSuffix, sessionData.couple)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            stringResource(
-                                                if (currentList.archived) R.string.list_action_unarchive else R.string.list_action_archive,
-                                            ),
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            if (currentList.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        viewModel.toggleArchive(currentList)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.list_action_delete),
-                                            color = MaterialTheme.colorScheme.error,
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Outlined.DeleteOutline,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error,
-                                        )
-                                    },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        showDeleteConfirm = true
-                                    },
-                                )
-                            }
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.largeTopAppBarColors(
-                    containerColor = listTokens.appBarSurface,
-                    scrolledContainerColor = listTokens.appBarScrolledSurface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                    actionIconContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-                scrollBehavior = scrollBehavior,
-                modifier = Modifier.testTag("list_detail_top_app_bar"),
+            TonalNotesTopBar(
+                currentList = currentList,
+                hasCompletedItems = completedItems.isNotEmpty(),
+                canEditItems = canEditItems,
+                canManageList = canManageList,
+                onBack = onBack,
+                onUncheckAll = viewModel::uncheckAllCompleted,
+                onRequestDeleteCompleted = { showDeleteCompletedConfirm = true },
+                onOpenSortDialog = { showSortDialog = true },
+                onShareList = ::triggerShareList,
+                onOpenListSettings = viewModel::openListSettings,
             )
         },
         bottomBar = {
-            if (currentList != null) {
-                QuickAddItemBar(
-                    text = quickAddText,
-                    onTextChange = { quickAddText = it.take(200) },
-                    accentColor = listTokens.accent,
-                    onAccentColor = listTokens.onAccent,
-                    assignMode = quickAssignMode,
-                    canAssignPartner = !currentList.isPrivate && partner != null,
-                    myProfile = myProfile,
-                    partner = partner,
-                    onCycleAssignMode = {
-                        quickAssignMode = when (quickAssignMode) {
-                            QuickAssignMode.ME -> if (partner != null && !currentList.isPrivate) QuickAssignMode.PARTNER else QuickAssignMode.ME
-                            QuickAssignMode.PARTNER -> QuickAssignMode.BOTH
-                            QuickAssignMode.BOTH -> QuickAssignMode.ME
+            AnimatedVisibility(
+                visible = showKeyboardToolbar,
+                enter = if (reduceMotion) fadeIn(JustUsMotion.fastTween(true)) else slideInVertically { it } + fadeIn(),
+                exit = if (reduceMotion) fadeOut(JustUsMotion.fastTween(true)) else slideOutVertically { it } + fadeOut(),
+            ) {
+                val targetItem = focusedItem
+                val targetRow = focusedDisplayRow
+                val currentAssigneeKind = if (targetItem != null) {
+                    TonalNotesHelpers.resolveAssigneeKind(targetItem, myProfile.uid, partner?.uid)
+                } else {
+                    TonalNotesHelpers.resolveAssigneeKind(
+                        ListItem(assignedToUids = draftAssigneeUids),
+                        myProfile.uid,
+                        partner?.uid,
+                    )
+                }
+                val isTargetSubItem = if (targetRow != null) targetRow.isSubItem else draftParentId != null
+                val indentCandidateParentId = when {
+                    targetItem != null && !isTargetSubItem ->
+                        TonalNotesHelpers.findIndentParentId(hierarchyRows, targetItem.id)
+                    targetItem == null && !isTargetSubItem -> {
+                        val afterId = draftInsertAfterId
+                        val anchorRow = if (afterId != null) {
+                            hierarchyRows.firstOrNull { it.item.id == afterId }
+                        } else {
+                            hierarchyRows.lastOrNull()
+                        }
+                        if (anchorRow != null) {
+                            anchorRow.parentId ?: anchorRow.item.id
+                        } else {
+                            null
+                        }
+                    }
+                    else -> null
+                }
+                val canToggleIndent = isTargetSubItem || indentCandidateParentId != null
+
+                TonalNotesKeyboardToolbar(
+                    hasReminder = (targetItem?.reminderCount ?: 0) > 0,
+                    hasDate = if (targetItem != null) targetItem.dueDate != null else draftDueDateMillis != null,
+                    assigneeKind = currentAssigneeKind,
+                    canAssignPartner = canAssignPartner,
+                    partnerName = partner?.firstName,
+                    isSubItem = isTargetSubItem,
+                    canToggleIndent = canToggleIndent,
+                    canUndo = actionState.canUndoToolbarEdit,
+                    onReminderClick = {
+                        if (targetItem != null) {
+                            directReminderTarget = targetItem to null
+                        } else if (draftText.trim().isNotEmpty()) {
+                            val titleToSave = draftText.trim()
+                            viewModel.addItemInline(
+                                title = titleToSave,
+                                assignedToUids = draftAssigneeUids,
+                                parentId = draftParentId,
+                                insertAfterItemId = draftInsertAfterId,
+                                dueDate = draftDueDateMillis?.let { Timestamp(Date(it)) },
+                                onCreated = { newId ->
+                                    isComposingDraft = false
+                                    draftText = ""
+                                    directReminderTarget = ListItem(
+                                        id = newId,
+                                        title = titleToSave,
+                                        assignedToUids = draftAssigneeUids,
+                                        dueDate = draftDueDateMillis?.let { Timestamp(Date(it)) },
+                                    ) to null
+                                },
+                            )
                         }
                     },
-                    onSubmit = {
-                        val clean = quickAddText.trim()
-                        if (clean.isNotEmpty()) {
-                            val assigned = when (quickAssignMode) {
-                                QuickAssignMode.ME -> listOf(myProfile.uid)
-                                QuickAssignMode.PARTNER -> listOfNotNull(partner?.uid).ifEmpty { listOf(myProfile.uid) }
-                                QuickAssignMode.BOTH -> listOfNotNull(myProfile.uid, partner?.uid)
-                            }
-                            viewModel.quickAddItem(clean, assigned)
-                            quickAddText = ""
+                    onDateClick = {
+                        if (targetItem != null) {
+                            datePickerForDraft = false
+                            datePickerItem = targetItem
+                        } else {
+                            datePickerItem = null
+                            datePickerForDraft = true
                         }
                     },
+                    onSelectAssignee = { kind ->
+                        val nextUids = resolveUidsForAssignee(kind)
+                        if (targetItem != null) {
+                            viewModel.updateItemAssignee(targetItem, nextUids)
+                        } else {
+                            draftAssigneeUids = nextUids
+                        }
+                    },
+                    onToggleIndentClick = {
+                        if (targetItem != null) {
+                            val nextParent = if (isTargetSubItem) null else indentCandidateParentId
+                            viewModel.setItemParent(targetItem, nextParent)
+                        } else {
+                            draftParentId = if (isTargetSubItem) null else indentCandidateParentId
+                        }
+                    },
+                    onUndoClick = viewModel::undoLastToolbarEdit,
                 )
             }
         },
@@ -801,15 +878,13 @@ fun ListDetailScreen(
         ) {
             when (val state = detailUiState) {
                 UiState.Loading, UiState.Empty -> {
-                    Column(
+                    TonalNotesLoadingSkeleton(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 680.dp)
-                            .padding(horizontal = 20.dp, vertical = 18.dp),
-                    ) {
-                        ListItemsShimmerSkeleton(count = 6)
-                    }
+                            .widthIn(max = 680.dp),
+                    )
                 }
+
                 is UiState.Error -> {
                     Box(
                         modifier = Modifier
@@ -824,6 +899,7 @@ fun ListDetailScreen(
                         )
                     }
                 }
+
                 is UiState.Success -> {
                     val list = state.data.list
                     if (state.data.accessDenied || list == null) {
@@ -838,216 +914,485 @@ fun ListDetailScreen(
                             onBackHome = onBack,
                         )
                     } else {
-                        val completedItems = state.data.completedItems
-                        val isAllEmpty = localActiveItems.isEmpty() && completedItems.isEmpty()
+                        val totalCount = serverActiveItems.size + completedItems.size
+                        val doneCount = completedItems.size
+                        val isListCompletelyEmpty = totalCount == 0 && !isComposingDraft
+                        val showPartnerFilter = !isSoloMode || partner != null
+                        val isDoneOnlyFilter = actionState.activeFilter == TonalNotesFilter.DONE
+                        val showCompletedExpanded = isDoneOnlyFilter || actionState.isDoneSectionExpanded
 
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .widthIn(max = 680.dp),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 84.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            // Metadata pills strip (category, private/shared badge, pending requests, collaborator role)
-                            item(key = "list_metadata_strip") {
-                                ListDetailMetadataStrip(
+                            // 1. Editorial Tonal Notes header: 30sp editable title + summary/progress ring + filter chips
+                            item(key = "tonal_header", contentType = "header") {
+                                TonalNotesHeaderBlock(
                                     list = list,
-                                    accentColor = listTokens.accent,
-                                    containerColor = listTokens.container,
-                                    onContainerColor = listTokens.onContainer,
-                                    canManageList = canManageList,
-                                    pendingRequestCount = approvalsUiState.pendingCountByListId[list.id] ?: 0,
-                                    onPendingChipClick = onOpenRequests,
+                                    totalCount = totalCount,
+                                    doneCount = doneCount,
+                                    activeFilter = actionState.activeFilter,
+                                    showPartnerFilter = showPartnerFilter,
+                                    canEditTitle = canManageList,
+                                    isViewer = isViewer,
+                                    onCommitTitle = { newTitle ->
+                                        viewModel.renameListInline(list, newTitle, sessionData.couple)
+                                    },
+                                    onSelectFilter = viewModel::setFilter,
                                 )
                             }
 
-                            if (isAllEmpty) {
-                                item(key = "list_empty_items_state") {
-                                    JustUsEmptyState(
-                                        title = stringResource(R.string.list_detail_empty_title),
-                                        subtitle = stringResource(R.string.list_detail_empty_subtitle),
-                                        customVisual = {
-                                            Image(
-                                                painter = painterResource(id = R.drawable.img_empty_items),
-                                                contentDescription = stringResource(R.string.cd_empty_items_art),
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .fillMaxWidth(0.74f)
-                                                    .height(168.dp)
-                                                    .clip(MaterialTheme.shapes.extraLarge),
+                            // 2. Empty state when list has zero items
+                            if (isListCompletelyEmpty) {
+                                item(key = "tonal_empty_state", contentType = "empty_state") {
+                                    TonalNotesEmptyState(
+                                        canEditItems = canEditItems,
+                                        onStartAdding = {
+                                            startDraft(
+                                                insertAfterId = null,
+                                                parentId = null,
+                                                defaultAssignees = emptyList(),
                                             )
                                         },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 8.dp)
-                                            .testTag("list_detail_empty_state"),
                                     )
                                 }
-                            } else {
-                                // Active items with swipe actions + drag-to-reorder
+                            } else if (!isDoneOnlyFilter && visibleActiveRows.isEmpty() && visibleCompletedItems.isEmpty() && !isComposingDraft) {
+                                item(key = "tonal_filtered_empty", contentType = "empty_state") {
+                                    TonalNotesFilteredEmptyState(filter = actionState.activeFilter)
+                                }
+                            } else if (isDoneOnlyFilter && visibleCompletedItems.isEmpty()) {
+                                item(key = "tonal_done_empty", contentType = "empty_state") {
+                                    TonalNotesFilteredEmptyState(filter = TonalNotesFilter.DONE)
+                                }
+                            }
+
+                            // 3. Active items (with tonal row tints, 1-level sub-items, long-press drag reorder)
+                            if (!isDoneOnlyFilter) {
                                 itemsIndexed(
-                                    items = localActiveItems,
-                                    key = { _, item -> item.id },
-                                ) { index, item ->
+                                    items = visibleActiveRows,
+                                    key = { _, row -> row.item.id },
+                                    contentType = { _, _ -> "tonal_item" },
+                                ) { index, row ->
+                                    val item = row.item
                                     val isDragging = draggingItemId == item.id
-                                    val elevation by animateDpAsState(
+                                    val dragScale by animateFloatAsState(
+                                        targetValue = if (isDragging) 1.025f else 1f,
+                                        animationSpec = JustUsMotion.responsiveSpring(reduceMotion),
+                                        label = "tonal_drag_scale",
+                                    )
+                                    val dragElevation by animateDpAsState(
                                         targetValue = if (isDragging) 8.dp else 0.dp,
                                         animationSpec = JustUsMotion.responsiveSpring(reduceMotion),
-                                        label = "drag_elevation",
+                                        label = "tonal_drag_elevation",
+                                    )
+                                    val assigneeKind = TonalNotesHelpers.resolveAssigneeKind(
+                                        item = item,
+                                        currentUserId = myProfile.uid,
+                                        partnerUid = partner?.uid,
                                     )
 
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .padding(horizontal = 14.dp)
                                             .zIndex(if (isDragging) 10f else 0f)
                                             .graphicsLayer {
                                                 translationY = if (isDragging) dragOffsetY else 0f
-                                                scaleX = if (isDragging) 1.02f else 1f
-                                                scaleY = if (isDragging) 1.02f else 1f
+                                                scaleX = dragScale
+                                                scaleY = dragScale
                                             }
                                             .onSizeChanged { size ->
                                                 if (size.height > 0) avgItemHeightPx = size.height
                                             }
                                             .then(
-                                                if (isDragging) Modifier else Modifier.animateItem(),
+                                                if (canEditItems && actionState.activeFilter == TonalNotesFilter.ALL) {
+                                                    Modifier.pointerInput(item.id) {
+                                                        detectDragGesturesAfterLongPress(
+                                                            onDragStart = {
+                                                                JustUsHaptics.dragStart(hostView)
+                                                                draggingItemId = item.id
+                                                                dragOffsetY = 0f
+                                                            },
+                                                            onDrag = { change, dragAmount ->
+                                                                change.consume()
+                                                                dragOffsetY += dragAmount.y
+                                                                if (avgItemHeightPx > 0) {
+                                                                    val threshold = avgItemHeightPx * 0.65f
+                                                                    val direction = when {
+                                                                        dragOffsetY > threshold -> 1
+                                                                        dragOffsetY < -threshold -> -1
+                                                                        else -> 0
+                                                                    }
+                                                                    if (direction != 0) {
+                                                                        val reordered = TonalNotesHelpers.moveUnitInOrder(
+                                                                            orderedItems = localActiveItems,
+                                                                            draggedItemId = item.id,
+                                                                            direction = direction,
+                                                                        )
+                                                                        if (reordered != null) {
+                                                                            localActiveItems = reordered
+                                                                            dragOffsetY -= direction * avgItemHeightPx
+                                                                            JustUsHaptics.lightTap(hostView)
+                                                                        }
+                                                                    }
+                                                                }
+                                                            },
+                                                            onDragEnd = {
+                                                                draggingItemId = null
+                                                                dragOffsetY = 0f
+                                                                if (actionState.activeSort != TonalNotesSort.MANUAL) {
+                                                                    viewModel.setSort(TonalNotesSort.MANUAL)
+                                                                }
+                                                                viewModel.commitReorder(localActiveItems)
+                                                            },
+                                                            onDragCancel = {
+                                                                draggingItemId = null
+                                                                dragOffsetY = 0f
+                                                                localActiveItems = serverActiveItems
+                                                            },
+                                                        )
+                                                    }
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .then(
+                                                if (isDragging || reduceMotion) Modifier else Modifier.animateItem(),
                                             ),
                                     ) {
-                                        SwipeableChecklistItemCard(
+                                        TonalNotesItemRow(
                                             item = item,
-                                            accentColor = listTokens.accent,
-                                            onAccentColor = listTokens.onAccent,
-                                            myProfile = myProfile,
-                                            partner = partner,
+                                            assigneeKind = assigneeKind,
+                                            isSubItem = row.isSubItem,
+                                            isFocused = focusedItemId == item.id,
                                             isDragging = isDragging,
-                                            shadowElevation = elevation,
-                                            onToggleDone = { viewModel.toggleItemDone(item) },
-                                            onSwipeDone = { viewModel.toggleItemDone(item, showSnackbar = true) },
-                                            onSwipeDelete = { viewModel.deleteItemWithUndo(item) },
-                                            onTap = { viewModel.openItemEditor(item) },
-                                            dragHandleModifier = Modifier.pointerInput(item.id) {
-                                                detectDragGestures(
-                                                    onDragStart = {
-                                                        draggingItemId = item.id
-                                                        dragOffsetY = 0f
-                                                    },
-                                                    onDrag = { change, dragAmount ->
-                                                        change.consume()
-                                                        dragOffsetY += dragAmount.y
-                                                        val currentIndex = localActiveItems.indexOfFirst { it.id == item.id }
-                                                        if (currentIndex != -1 && avgItemHeightPx > 0) {
-                                                            val threshold = avgItemHeightPx * 0.65f
-                                                            if (dragOffsetY > threshold && currentIndex < localActiveItems.lastIndex) {
-                                                                val mutable = localActiveItems.toMutableList()
-                                                                val moved = mutable.removeAt(currentIndex)
-                                                                mutable.add(currentIndex + 1, moved)
-                                                                localActiveItems = mutable
-                                                                dragOffsetY -= avgItemHeightPx
-                                                            } else if (dragOffsetY < -threshold && currentIndex > 0) {
-                                                                val mutable = localActiveItems.toMutableList()
-                                                                val moved = mutable.removeAt(currentIndex)
-                                                                mutable.add(currentIndex - 1, moved)
-                                                                localActiveItems = mutable
-                                                                dragOffsetY += avgItemHeightPx
-                                                            }
-                                                        }
-                                                    },
-                                                    onDragEnd = {
-                                                        draggingItemId = null
-                                                        dragOffsetY = 0f
-                                                        viewModel.commitReorder(localActiveItems)
-                                                    },
-                                                    onDragCancel = {
-                                                        draggingItemId = null
-                                                        dragOffsetY = 0f
-                                                        localActiveItems = serverActiveItems
-                                                    },
+                                            shadowElevation = dragElevation,
+                                            canEditItems = canEditItems,
+                                            requestFocusNonce = if (focusRequestTargetId == item.id) focusRequestNonce else 0,
+                                            onFocusGained = {
+                                                focusedItemId = item.id
+                                                if (isComposingDraft && draftText.trim().isEmpty()) {
+                                                    isComposingDraft = false
+                                                }
+                                            },
+                                            onFocusLostCommit = { updatedTitle ->
+                                                viewModel.updateItemInlineTitle(item, updatedTitle)
+                                            },
+                                            onToggleDone = {
+                                                if (canEditItems) viewModel.toggleItemDone(item)
+                                            },
+                                            onSwipeDone = {
+                                                if (canEditItems) viewModel.toggleItemDone(item, showSnackbar = false)
+                                            },
+                                            onSwipeDelete = {
+                                                if (canEditItems) {
+                                                    if (focusedItemId == item.id) focusedItemId = null
+                                                    viewModel.deleteItemWithUndo(item)
+                                                }
+                                            },
+                                            onEnterAddBelow = { currentTitle ->
+                                                if (currentTitle.isNotBlank() && currentTitle != item.title.trim()) {
+                                                    viewModel.updateItemInlineTitle(item, currentTitle)
+                                                }
+                                                startDraft(
+                                                    insertAfterId = item.id,
+                                                    parentId = row.parentId,
+                                                    defaultAssignees = item.assignedToUids,
                                                 )
+                                            },
+                                            onBackspaceEmpty = {
+                                                val prevItem = visibleActiveRows.getOrNull(index - 1)?.item
+                                                focusedItemId = prevItem?.id
+                                                if (prevItem != null) {
+                                                    focusRequestTargetId = prevItem.id
+                                                    focusRequestNonce += 1
+                                                }
+                                                viewModel.deleteItemWithUndo(item)
+                                            },
+                                            onTabToggleIndent = {
+                                                val nextParent = if (row.isSubItem) {
+                                                    null
+                                                } else {
+                                                    TonalNotesHelpers.findIndentParentId(hierarchyRows, item.id)
+                                                }
+                                                if (row.isSubItem || nextParent != null) {
+                                                    viewModel.setItemParent(item, nextParent)
+                                                }
+                                            },
+                                            onPasteMultipleLines = { extraLines ->
+                                                viewModel.addPastedItems(
+                                                    titles = extraLines,
+                                                    assignedToUids = item.assignedToUids,
+                                                    parentId = row.parentId,
+                                                )
+                                            },
+                                            onMetadataDateClick = {
+                                                datePickerForDraft = false
+                                                datePickerItem = item
+                                            },
+                                            onMetadataReminderClick = {
+                                                directReminderTarget = item to null
                                             },
                                         )
                                     }
+
+                                    // Inline prompt when all sub-items of this parent are done
+                                    if (row.allChildrenDone && canEditItems) {
+                                        Box(modifier = Modifier.padding(horizontal = 14.dp)) {
+                                            TonalAllSubItemsDoneBanner(
+                                                onMarkParentDone = { viewModel.toggleItemDone(item) },
+                                            )
+                                        }
+                                    }
+
+                                    // Inline mid-list draft slot right beneath this item when Enter was pressed
+                                    if (isComposingDraft && draftInsertAfterId == item.id && canEditItems) {
+                                        val draftKind = TonalNotesHelpers.resolveAssigneeKind(
+                                            ListItem(assignedToUids = draftAssigneeUids),
+                                            myProfile.uid,
+                                            partner?.uid,
+                                        )
+                                        Box(modifier = Modifier.padding(horizontal = 14.dp)) {
+                                            TonalInlineAddRow(
+                                                isComposing = true,
+                                                draftText = draftText,
+                                                draftParentId = draftParentId,
+                                                draftAssigneeKind = draftKind,
+                                                focusNonce = draftFocusNonce,
+                                                onStartComposing = {},
+                                                onDraftTextChange = { draftText = it },
+                                                onSubmitSingle = { clean ->
+                                                    viewModel.addItemInline(
+                                                        title = clean,
+                                                        assignedToUids = draftAssigneeUids,
+                                                        parentId = draftParentId,
+                                                        insertAfterItemId = draftInsertAfterId,
+                                                        dueDate = draftDueDateMillis?.let { Timestamp(Date(it)) },
+                                                        onCreated = { createdId ->
+                                                            draftInsertAfterId = createdId
+                                                        },
+                                                    )
+                                                    draftText = ""
+                                                    draftDueDateMillis = null
+                                                    draftFocusNonce += 1
+                                                },
+                                                onPasteMultiple = { lines ->
+                                                    viewModel.addPastedItems(
+                                                        titles = lines,
+                                                        assignedToUids = draftAssigneeUids,
+                                                        parentId = draftParentId,
+                                                    )
+                                                    draftText = ""
+                                                    isComposingDraft = false
+                                                },
+                                                onCancelEmpty = {
+                                                    isComposingDraft = false
+                                                    draftText = ""
+                                                    focusRequestTargetId = item.id
+                                                    focusRequestNonce += 1
+                                                },
+                                                onTabToggleIndent = {
+                                                    draftParentId = if (draftParentId != null) {
+                                                        null
+                                                    } else {
+                                                        row.parentId ?: item.id
+                                                    }
+                                                },
+                                                onFocusChanged = { focused ->
+                                                    isDraftFocused = focused
+                                                    if (!focused && draftText.trim().isNotEmpty()) {
+                                                        val commitText = draftText.trim()
+                                                        viewModel.addItemInline(
+                                                            title = commitText,
+                                                            assignedToUids = draftAssigneeUids,
+                                                            parentId = draftParentId,
+                                                            insertAfterItemId = draftInsertAfterId,
+                                                            dueDate = draftDueDateMillis?.let { Timestamp(Date(it)) },
+                                                        )
+                                                        draftText = ""
+                                                        draftDueDateMillis = null
+                                                        isComposingDraft = false
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
 
-                                // Collapsible animated "Done" section
-                                if (completedItems.isNotEmpty()) {
-                                    item(key = "done_section_header") {
-                                        val chevronRotation by animateFloatAsState(
-                                            targetValue = if (actionState.isDoneSectionExpanded) 0f else -90f,
-                                            animationSpec = JustUsMotion.responsiveSpring(reduceMotion),
-                                            label = "done_chevron",
+                                // 4. Inline "+ Add item" row at the end of the active list
+                                if (canEditItems) {
+                                    item(key = "tonal_add_item_footer", contentType = "add_row") {
+                                        val isBottomDraft = isComposingDraft && draftInsertAfterId == null
+                                        val draftKind = TonalNotesHelpers.resolveAssigneeKind(
+                                            ListItem(assignedToUids = draftAssigneeUids),
+                                            myProfile.uid,
+                                            partner?.uid,
                                         )
-                                        Surface(
-                                            shape = MaterialTheme.shapes.large,
-                                            color = MaterialTheme.colorScheme.surfaceContainer,
+                                        Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)) {
+                                            TonalInlineAddRow(
+                                                isComposing = isBottomDraft,
+                                                draftText = if (isBottomDraft) draftText else "",
+                                                draftParentId = if (isBottomDraft) draftParentId else null,
+                                                draftAssigneeKind = if (isBottomDraft) draftKind else TonalAssigneeKind.NONE,
+                                                focusNonce = draftFocusNonce,
+                                                onStartComposing = {
+                                                    val defaultAssign = when (actionState.activeFilter) {
+                                                        TonalNotesFilter.YOU -> listOf(myProfile.uid)
+                                                        TonalNotesFilter.PARTNER -> listOfNotNull(partner?.uid)
+                                                        else -> emptyList()
+                                                    }
+                                                    startDraft(
+                                                        insertAfterId = null,
+                                                        parentId = null,
+                                                        defaultAssignees = defaultAssign,
+                                                    )
+                                                },
+                                                onDraftTextChange = { draftText = it },
+                                                onSubmitSingle = { clean ->
+                                                    viewModel.addItemInline(
+                                                        title = clean,
+                                                        assignedToUids = draftAssigneeUids,
+                                                        parentId = draftParentId,
+                                                        insertAfterItemId = null,
+                                                        dueDate = draftDueDateMillis?.let { Timestamp(Date(it)) },
+                                                    )
+                                                    draftText = ""
+                                                    draftDueDateMillis = null
+                                                    draftFocusNonce += 1
+                                                },
+                                                onPasteMultiple = { lines ->
+                                                    viewModel.addPastedItems(
+                                                        titles = lines,
+                                                        assignedToUids = draftAssigneeUids,
+                                                        parentId = draftParentId,
+                                                    )
+                                                    draftText = ""
+                                                    isComposingDraft = false
+                                                },
+                                                onCancelEmpty = {
+                                                    isComposingDraft = false
+                                                    draftText = ""
+                                                },
+                                                onTabToggleIndent = {
+                                                    val lastRow = hierarchyRows.lastOrNull()
+                                                    draftParentId = if (draftParentId != null) {
+                                                        null
+                                                    } else {
+                                                        lastRow?.parentId ?: lastRow?.item?.id
+                                                    }
+                                                },
+                                                onFocusChanged = { focused ->
+                                                    isDraftFocused = focused
+                                                    if (!focused && isBottomDraft && draftText.trim().isNotEmpty()) {
+                                                        val commitText = draftText.trim()
+                                                        viewModel.addItemInline(
+                                                            title = commitText,
+                                                            assignedToUids = draftAssigneeUids,
+                                                            parentId = draftParentId,
+                                                            insertAfterItemId = null,
+                                                            dueDate = draftDueDateMillis?.let { Timestamp(Date(it)) },
+                                                        )
+                                                        draftText = ""
+                                                        draftDueDateMillis = null
+                                                        isComposingDraft = false
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 5. Collapsible "N completed items" section at the bottom (collapsed by default)
+                            if (visibleCompletedItems.isNotEmpty()) {
+                                if (!isDoneOnlyFilter) {
+                                    item(key = "done_section_header", contentType = "done_header") {
+                                        Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(top = 8.dp)
-                                                .clip(MaterialTheme.shapes.large)
-                                                .clickable(role = Role.Button) {
-                                                    viewModel.toggleDoneSectionExpanded()
-                                                }
-                                                .testTag("done_section_toggle"),
+                                                .padding(horizontal = 14.dp)
+                                                .padding(top = 12.dp),
                                         ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.ExpandMore,
-                                                    contentDescription = stringResource(R.string.cd_toggle_done_section),
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier
-                                                        .size(22.dp)
-                                                        .rotate(chevronRotation),
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = stringResource(
-                                                        R.string.list_detail_done_section,
-                                                        completedItems.size,
-                                                    ),
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    item(key = "done_section_items") {
-                                        AnimatedVisibility(
-                                            visible = actionState.isDoneSectionExpanded,
-                                            enter = expandVertically(JustUsMotion.responsiveSpring(reduceMotion)) + fadeIn(),
-                                            exit = shrinkVertically(JustUsMotion.responsiveSpring(reduceMotion)) + fadeOut(),
-                                        ) {
-                                            Column(
-                                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) {
-                                                completedItems.forEach { doneItem ->
-                                                    SwipeableChecklistItemCard(
-                                                        item = doneItem,
-                                                        accentColor = listTokens.accent,
-                                                        onAccentColor = listTokens.onAccent,
-                                                        myProfile = myProfile,
-                                                        partner = partner,
-                                                        isDragging = false,
-                                                        shadowElevation = 0.dp,
-                                                        showDragHandle = false,
-                                                        onToggleDone = { viewModel.toggleItemDone(doneItem) },
-                                                        onSwipeDone = { viewModel.toggleItemDone(doneItem, showSnackbar = true) },
-                                                        onSwipeDelete = { viewModel.deleteItemWithUndo(doneItem) },
-                                                        onTap = { viewModel.openItemEditor(doneItem) },
-                                                    )
-                                                }
-                                            }
+                                            TonalCompletedSectionHeader(
+                                                completedCount = visibleCompletedItems.size,
+                                                expanded = actionState.isDoneSectionExpanded,
+                                                onToggle = viewModel::toggleDoneSectionExpanded,
+                                            )
                                         }
                                     }
                                 }
+
+                                if (showCompletedExpanded) {
+                                    itemsIndexed(
+                                        items = visibleCompletedItems,
+                                        key = { _, doneItem -> "done_${doneItem.id}" },
+                                        contentType = { _, _ -> "tonal_done_item" },
+                                    ) { _, doneItem ->
+                                        val isSub = TonalNotesHelpers.extractParentId(doneItem.notes) != null
+                                        val assigneeKind = TonalNotesHelpers.resolveAssigneeKind(
+                                            item = doneItem,
+                                            currentUserId = myProfile.uid,
+                                            partnerUid = partner?.uid,
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp)
+                                                .then(if (reduceMotion) Modifier else Modifier.animateItem()),
+                                        ) {
+                                            TonalNotesItemRow(
+                                                item = doneItem,
+                                                assigneeKind = assigneeKind,
+                                                isSubItem = isSub,
+                                                isFocused = focusedItemId == doneItem.id,
+                                                isDragging = false,
+                                                shadowElevation = 0.dp,
+                                                canEditItems = canEditItems,
+                                                requestFocusNonce = 0,
+                                                onFocusGained = { focusedItemId = doneItem.id },
+                                                onFocusLostCommit = { updatedTitle ->
+                                                    viewModel.updateItemInlineTitle(doneItem, updatedTitle)
+                                                },
+                                                onToggleDone = {
+                                                    if (canEditItems) viewModel.toggleItemDone(doneItem)
+                                                },
+                                                onSwipeDone = {
+                                                    if (canEditItems) viewModel.toggleItemDone(doneItem)
+                                                },
+                                                onSwipeDelete = {
+                                                    if (canEditItems) {
+                                                        if (focusedItemId == doneItem.id) focusedItemId = null
+                                                        viewModel.deleteItemWithUndo(doneItem)
+                                                    }
+                                                },
+                                                onEnterAddBelow = { currentTitle ->
+                                                    if (currentTitle.isNotBlank() && currentTitle != doneItem.title.trim()) {
+                                                        viewModel.updateItemInlineTitle(doneItem, currentTitle)
+                                                    }
+                                                },
+                                                onBackspaceEmpty = {
+                                                    if (canEditItems) viewModel.deleteItemWithUndo(doneItem)
+                                                },
+                                                onTabToggleIndent = {},
+                                                onPasteMultipleLines = {},
+                                                onMetadataDateClick = {
+                                                    datePickerForDraft = false
+                                                    datePickerItem = doneItem
+                                                },
+                                                onMetadataReminderClick = {
+                                                    directReminderTarget = doneItem to null
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                             }
 
-                            item(key = "list_detail_bottom_pad") {
-                                Spacer(modifier = Modifier.height(18.dp))
+                            item(key = "tonal_bottom_spacer", contentType = "spacer") {
+                                Spacer(modifier = Modifier.height(24.dp))
                             }
                         }
                     }
@@ -1057,726 +1402,4 @@ fun ListDetailScreen(
     }
 }
 
-private enum class QuickAssignMode { ME, PARTNER, BOTH }
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ListDetailMetadataStrip(
-    list: SharedList,
-    accentColor: Color,
-    containerColor: Color,
-    onContainerColor: Color,
-    canManageList: Boolean,
-    pendingRequestCount: Int,
-    onPendingChipClick: () -> Unit,
-) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 4.dp),
-    ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = containerColor,
-            ) {
-                Text(
-                    text = localizedCategoryLabel(list.category),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = onContainerColor,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            }
-
-            if (list.isPrivate) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = stringResource(R.string.list_private_badge),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                    }
-                }
-            }
-
-            if (list.extraMemberUids.isNotEmpty() && !list.isPrivate) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Group,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = stringResource(
-                                R.string.list_extra_members_count,
-                                list.extraMemberUids.size,
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
-            }
-
-            if (pendingRequestCount > 0 && canManageList) {
-                PendingRequestsStatusChip(
-                    count = pendingRequestCount,
-                    onClick = onPendingChipClick,
-                )
-            }
-
-            if (!canManageList) {
-                CollaboratorRolePill()
-            }
-
-            if (list.archived) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ) {
-                    Text(
-                        text = stringResource(R.string.home_section_archived),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-            }
-        }
-
-        if (!canManageList) {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("list_collaborator_permissions_banner"),
-            ) {
-                Text(
-                    text = stringResource(R.string.list_collaborator_permissions_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun SwipeableChecklistItemCard(
-    item: ListItem,
-    accentColor: Color,
-    onAccentColor: Color,
-    myProfile: UserProfile,
-    partner: PartnerSummary?,
-    isDragging: Boolean,
-    shadowElevation: androidx.compose.ui.unit.Dp,
-    onToggleDone: () -> Unit,
-    onSwipeDone: () -> Unit,
-    onSwipeDelete: () -> Unit,
-    onTap: () -> Unit,
-    showDragHandle: Boolean = true,
-    dragHandleModifier: Modifier = Modifier,
-) {
-    val reduceMotion = LocalReduceMotion.current
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    onSwipeDone()
-                    false // Snap cleanly back while Firestore animates item to Done/Active
-                }
-                SwipeToDismissBoxValue.EndToStart -> {
-                    onSwipeDelete()
-                    true
-                }
-                SwipeToDismissBoxValue.Settled -> false
-            }
-        },
-    )
-
-    SwipeToDismissBox(
-        state = dismissState,
-        enableDismissFromStartToEnd = !isDragging,
-        enableDismissFromEndToStart = !isDragging,
-        backgroundContent = {
-            val direction = dismissState.dismissDirection
-            val bgColor by animateColorAsState(
-                targetValue = when (direction) {
-                    SwipeToDismissBoxValue.StartToEnd -> accentColor
-                    SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.errorContainer
-                    SwipeToDismissBoxValue.Settled -> Color.Transparent
-                },
-                animationSpec = JustUsMotion.fastTween(reduceMotion),
-                label = "swipe_bg_color",
-            )
-            val alignment = when (direction) {
-                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
-                SwipeToDismissBoxValue.EndToStart -> Alignment.CenterEnd
-                SwipeToDismissBoxValue.Settled -> Alignment.Center
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(MaterialTheme.shapes.large)
-                    .background(bgColor)
-                    .padding(horizontal = 22.dp),
-                contentAlignment = alignment,
-            ) {
-                when (direction) {
-                    SwipeToDismissBoxValue.StartToEnd -> {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = onAccentColor,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    SwipeToDismissBoxValue.EndToStart -> {
-                        Icon(
-                            imageVector = Icons.Rounded.Delete,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    SwipeToDismissBoxValue.Settled -> Unit
-                }
-            }
-        },
-        modifier = Modifier.testTag("list_item_row_${item.id}"),
-    ) {
-        val contentAlpha by animateFloatAsState(
-            targetValue = if (item.isDone) 0.62f else 1f,
-            animationSpec = JustUsMotion.fastTween(reduceMotion),
-            label = "item_done_alpha",
-        )
-
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = if (isDragging) {
-                MaterialTheme.colorScheme.surfaceContainerHighest
-            } else if (item.isDone) {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            } else {
-                MaterialTheme.colorScheme.surfaceContainer
-            },
-            tonalElevation = if (isDragging) 4.dp else 1.dp,
-            shadowElevation = shadowElevation,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.large)
-                .clickable(onClick = onTap),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Animated custom Material 3 checkbox
-                AnimatedChecklistCheckbox(
-                    checked = item.isDone,
-                    accentColor = accentColor,
-                    onAccentColor = onAccentColor,
-                    onCheckedChange = onToggleDone,
-                    modifier = Modifier.testTag("item_checkbox_${item.id}"),
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .alpha(contentAlpha),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            textDecoration = if (item.isDone) TextDecoration.LineThrough else TextDecoration.None,
-                            fontWeight = if (item.isDone) FontWeight.Normal else FontWeight.Medium,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-
-                    if (item.notes.isNotBlank()) {
-                        Text(
-                            text = item.notes,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    val hasDue = item.dueDate != null
-                    val priority = item.resolvedPriority()
-                    val hasAssignees = item.assignedToUids.isNotEmpty()
-                    val hasReminders = item.reminderCount > 0
-
-                    if (hasDue || priority != ItemPriority.NONE || hasAssignees || hasReminders) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(top = 2.dp),
-                        ) {
-                            // Bell icon with reminder count badge
-                            if (hasReminders) {
-                                val remCd = stringResource(R.string.cd_item_reminders_count, item.reminderCount)
-                                Surface(
-                                    shape = MaterialTheme.shapes.small,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier
-                                        .semantics { contentDescription = remCd }
-                                        .testTag("item_reminder_badge_${item.id}"),
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.NotificationsActive,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(12.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(3.dp))
-                                        Text(
-                                            text = stringResource(R.string.item_reminders_count_badge, item.reminderCount),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Due date chip
-                            val due = item.dueDate
-                            if (due != null) {
-                                val dueDate = due.toDate()
-                                val isOverdue = !item.isDone && dueDate.time < System.currentTimeMillis()
-                                Surface(
-                                    shape = MaterialTheme.shapes.small,
-                                    color = if (isOverdue) {
-                                        MaterialTheme.colorScheme.errorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHighest
-                                    },
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.CalendarToday,
-                                            contentDescription = null,
-                                            tint = if (isOverdue) {
-                                                MaterialTheme.colorScheme.onErrorContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            modifier = Modifier.size(12.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = formatDueTimestamp(dueDate, item.hasDueTime),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isOverdue) {
-                                                MaterialTheme.colorScheme.onErrorContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Priority chip
-                            if (priority != ItemPriority.NONE) {
-                                val (pBg, pFg) = when (priority) {
-                                    ItemPriority.HIGH -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-                                    ItemPriority.MED -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
-                                    ItemPriority.LOW -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-                                    ItemPriority.NONE -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                                Surface(
-                                    shape = MaterialTheme.shapes.small,
-                                    color = pBg,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Flag,
-                                            contentDescription = null,
-                                            tint = pFg,
-                                            modifier = Modifier.size(12.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(3.dp))
-                                        Text(
-                                            text = stringResource(priority.labelRes),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = pFg,
-                                        )
-                                    }
-                                }
-                            }
-
-                            // User tag chip (colored avatar of assignee(s))
-                            if (hasAssignees) {
-                                ItemAssigneeChip(
-                                    assignedUids = item.assignedToUids,
-                                    myProfile = myProfile,
-                                    partner = partner,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Drag handle for active items
-                if (showDragHandle) {
-                    Box(
-                        modifier = dragHandleModifier
-                            .minimumInteractiveComponentSize()
-                            .padding(4.dp)
-                            .testTag("item_drag_handle_${item.id}"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DragHandle,
-                            contentDescription = stringResource(R.string.cd_drag_to_reorder),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnimatedChecklistCheckbox(
-    checked: Boolean,
-    accentColor: Color,
-    onAccentColor: Color,
-    onCheckedChange: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val reduceMotion = LocalReduceMotion.current
-    val fillColor by animateColorAsState(
-        targetValue = if (checked) accentColor else Color.Transparent,
-        animationSpec = JustUsMotion.fastTween(reduceMotion),
-        label = "checkbox_fill",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (checked) accentColor else MaterialTheme.colorScheme.outline,
-        animationSpec = JustUsMotion.fastTween(reduceMotion),
-        label = "checkbox_border",
-    )
-    val checkScale by animateFloatAsState(
-        targetValue = if (checked) 1f else 0f,
-        animationSpec = JustUsMotion.responsiveSpring(reduceMotion),
-        label = "checkbox_scale",
-    )
-    val cd = stringResource(R.string.cd_item_checkbox)
-
-    Box(
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
-            .clickable(role = Role.Checkbox, onClick = onCheckedChange)
-            .semantics { contentDescription = cd },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(fillColor)
-                .border(width = 2.dp, color = borderColor, shape = CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (checkScale > 0.01f) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = onAccentColor,
-                    modifier = Modifier
-                        .size(15.dp)
-                        .scale(checkScale),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ItemAssigneeChip(
-    assignedUids: List<String>,
-    myProfile: UserProfile,
-    partner: PartnerSummary?,
-) {
-    val isMe = myProfile.uid in assignedUids
-    val isPartner = partner != null && partner.uid in assignedUids
-    val partnerPalette = LocalPartnerColors.current
-
-    when {
-        isMe && isPartner && partner != null -> {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                ) {
-                    PartnerAvatar(
-                        name = myProfile.firstName,
-                        photoUrl = myProfile.photoUrl,
-                        colorId = myProfile.resolvedColorId(),
-                        size = 18.dp,
-                        borderWidth = 1.5.dp,
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    PartnerAvatar(
-                        name = partner.firstName,
-                        photoUrl = partner.photoUrl,
-                        colorId = partner.colorId,
-                        size = 18.dp,
-                        borderWidth = 1.5.dp,
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = stringResource(R.string.item_assignee_both),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
-            }
-        }
-        isPartner && partner != null -> {
-            val swatch = partnerPalette[partner.colorId]
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = swatch.container,
-                border = BorderStroke(1.dp, swatch.accent.copy(alpha = 0.25f)),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                ) {
-                    PartnerAvatar(
-                        name = partner.firstName,
-                        photoUrl = partner.photoUrl,
-                        colorId = partner.colorId,
-                        size = 18.dp,
-                        borderWidth = 1.5.dp,
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = partner.firstName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = swatch.onContainer,
-                    )
-                }
-            }
-        }
-        isMe -> {
-            val swatch = partnerPalette[myProfile.resolvedColorId()]
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = swatch.container,
-                border = BorderStroke(1.dp, swatch.accent.copy(alpha = 0.25f)),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                ) {
-                    PartnerAvatar(
-                        name = myProfile.firstName,
-                        photoUrl = myProfile.photoUrl,
-                        colorId = myProfile.resolvedColorId(),
-                        size = 18.dp,
-                        borderWidth = 1.5.dp,
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = myProfile.firstName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = swatch.onContainer,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QuickAddItemBar(
-    text: String,
-    onTextChange: (String) -> Unit,
-    accentColor: Color,
-    onAccentColor: Color,
-    assignMode: QuickAssignMode,
-    canAssignPartner: Boolean,
-    myProfile: UserProfile,
-    partner: PartnerSummary?,
-    onCycleAssignMode: () -> Unit,
-    onSubmit: () -> Unit,
-) {
-    val reduceMotion = LocalReduceMotion.current
-
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 3.dp,
-        shadowElevation = 6.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .imePadding()
-            .testTag("quick_add_bar"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (canAssignPartner && partner != null) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .height(44.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onCycleAssignMode)
-                        .testTag("quick_add_assign_toggle"),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                    ) {
-                        AnimatedContent(
-                            targetState = assignMode,
-                            transitionSpec = {
-                                JustUsMotion.fadeThroughEnter(reduceMotion) togetherWith
-                                    JustUsMotion.fadeThroughExit(reduceMotion)
-                            },
-                            label = "quick_assign_badge",
-                        ) { mode ->
-                            when (mode) {
-                                QuickAssignMode.ME -> PartnerAvatar(
-                                    name = myProfile.firstName,
-                                    photoUrl = myProfile.photoUrl,
-                                    colorId = myProfile.resolvedColorId(),
-                                    size = 24.dp,
-                                    borderWidth = 1.5.dp,
-                                )
-                                QuickAssignMode.PARTNER -> PartnerAvatar(
-                                    name = partner.firstName,
-                                    photoUrl = partner.photoUrl,
-                                    colorId = partner.colorId,
-                                    size = 24.dp,
-                                    borderWidth = 1.5.dp,
-                                )
-                                QuickAssignMode.BOTH -> Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    PartnerAvatar(
-                                        name = myProfile.firstName,
-                                        photoUrl = myProfile.photoUrl,
-                                        colorId = myProfile.resolvedColorId(),
-                                        size = 20.dp,
-                                        borderWidth = 1.5.dp,
-                                    )
-                                    PartnerAvatar(
-                                        name = partner.firstName,
-                                        photoUrl = partner.photoUrl,
-                                        colorId = partner.colorId,
-                                        size = 20.dp,
-                                        borderWidth = 1.5.dp,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = text,
-                onValueChange = onTextChange,
-                placeholder = { Text(stringResource(R.string.list_detail_quick_add_placeholder)) },
-                singleLine = true,
-                shape = RoundedCornerShape(24.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    focusedBorderColor = accentColor,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                ),
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(onDone = { onSubmit() }),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("quick_add_input"),
-            )
-
-            FilledIconButton(
-                onClick = onSubmit,
-                enabled = text.trim().isNotEmpty(),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = accentColor,
-                    contentColor = onAccentColor,
-                ),
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("quick_add_submit_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.cd_quick_add_item),
-                )
-            }
-        }
-    }
-}
+private const val DELETE_UNDO_SNACKBAR_MS = 5_000L

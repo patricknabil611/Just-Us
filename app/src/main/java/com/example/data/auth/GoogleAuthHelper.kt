@@ -86,8 +86,10 @@ object GoogleAuthHelper {
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            Log.d(TAG, "Silent auto-sign-in skipped: ${e.message}")
+        } catch (e: VirtualMachineError) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "Silent auto-sign-in skipped: ${e.message}", e)
             null
         }
     }
@@ -131,7 +133,9 @@ object GoogleAuthHelper {
             GoogleSignInOutcome.Cancelled
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: VirtualMachineError) {
+            throw e
+        } catch (e: Throwable) {
             Log.e(TAG, "Google Sign-In failed", e)
             GoogleSignInOutcome.Failure(
                 errorRes = R.string.auth_error_generic,

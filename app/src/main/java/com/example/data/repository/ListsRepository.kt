@@ -3,28 +3,40 @@ package com.example.data.repository
 import com.example.data.firebase.OperationType
 import com.example.data.firebase.handleFirestoreError
 import com.example.data.firebase.unwrapFirestoreError
+import com.example.data.model.AppMode
 import com.example.data.model.Couple
 import com.example.data.model.ItemPriority
+import com.example.data.model.ListInvite
 import com.example.data.model.ListItem
+import com.example.data.model.MemberRole
 import com.example.data.model.NotificationType
 import com.example.data.model.ShareLinkMetadata
 import com.example.data.model.SharedList
+import com.example.data.model.UserProfile
 import com.example.ui.theme.normalizeHexColor
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.snapshots
+import android.util.Log
+import com.google.android.gms.tasks.Task
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Date
+import java.util.Locale
 
 /**
  * Single source of truth for /lists/{listId} and /lists/{listId}/items/{itemId}.
@@ -38,6 +50,18 @@ class ListsRepository(
     private fun requireUserId(): String {
         return auth.currentUser?.uid?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("User must be signed in before accessing lists.")
+    }
+
+    /**
+     * Waits briefly for server acknowledgement when online so genuine permission/validation
+     * errors surface immediately, while returning cleanly when offline because Firestore has
+     * already committed the mutation to its persistent local cache and will sync on reconnect.
+     */
+    private suspend fun <T> Task<T>.awaitOfflineSafe(path: String) {
+        addOnFailureListener { err ->
+            Log.w(TAG, "Deferred Firestore write failed for $path", err)
+        }
+        withTimeoutOrNull(OFFLINE_WRITE_ACK_TIMEOUT_MS) { await() }
     }
 
     /**
@@ -187,7 +211,7 @@ class ListsRepository(
                 payload["coupleId"] = coupleId
             }
 
-            listRef.set(payload).await()
+            listRef.set(payload).awaitOfflineSafe(path)
             Result.success(listRef.id)
         } catch (e: CancellationException) {
             throw e
@@ -245,6 +269,7 @@ class ListsRepository(
                     updates["memberUids"] = memberUids
                     updates["extraMemberUids"] = emptyList<String>()
                     updates["extraMemberProfiles"] = emptyMap<String, Any>()
+                    updates["memberRoles"] = emptyMap<String, String>()
                     if (effectiveCoupleId != null) {
                         updates["coupleId"] = effectiveCoupleId
                     }
@@ -263,7 +288,7 @@ class ListsRepository(
             db.collection(COLLECTION_LISTS)
                 .document(existingList.id)
                 .update(updates)
-                .await()
+                .awaitOfflineSafe(path)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -292,6 +317,7 @@ class ListsRepository(
             val updatedExtraUids = list.extraMemberUids.filterNot { it == targetUid }
             val updatedMemberUids = list.memberUids.filterNot { it == targetUid }
             val updatedProfiles = list.extraMemberProfiles.filterKeys { it != targetUid }
+            val updatedRoles = list.memberRoles.filterKeys { it != targetUid }
 
             db.collection(COLLECTION_LISTS)
                 .document(list.id)
@@ -300,34 +326,393 @@ class ListsRepository(
                         "memberUids" to updatedMemberUids,
                         "extraMemberUids" to updatedExtraUids,
                         "extraMemberProfiles" to updatedProfiles,
+                        "memberRoles" to updatedRoles,
                         "updatedAt" to FieldValue.serverTimestamp(),
                     ),
                 )
                 .await()
 
-            val coupleId = list.coupleId
-            if (!coupleId.isNullOrBlank()) {
-                val targetEmail = (list.extraMemberProfiles[targetUid]?.get("email") as? String)
-                    ?.trim()
-                    ?.takeIf { it.isNotBlank() }
-                notificationsRepository.createNotification(
-                    type = NotificationType.MEMBER_REMOVED,
-                    coupleId = coupleId,
-                    listId = list.id,
-                    listTitle = list.title,
-                    actorUid = uid,
-                    actorName = actorName,
-                    recipientUid = targetUid,
-                    recipientEmail = targetEmail,
-                    targetEmail = targetEmail,
-                )
-            }
+            val targetEmail = (list.extraMemberProfiles[targetUid]?.get("email") as? String)
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+            notificationsRepository.createNotification(
+                type = NotificationType.MEMBER_REMOVED,
+                coupleId = list.coupleId?.takeIf { it.isNotBlank() },
+                listId = list.id,
+                listTitle = list.title,
+                actorUid = uid,
+                actorName = actorName,
+                recipientUid = targetUid,
+                recipientEmail = targetEmail,
+                targetEmail = targetEmail,
+            )
 
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 12: Solo Mode Instant Sharing, Pending Invites & Role Management
+    // -------------------------------------------------------------------------
+
+    fun observeListInvites(listId: String, ownerUid: String): Flow<List<ListInvite>> = flow {
+        if (listId.isBlank() || ownerUid.isBlank()) {
+            emit(emptyList())
+            return@flow
+        }
+        val path = "$COLLECTION_LISTS/$listId/$COLLECTION_INVITES"
+        emitAll(
+            db.collection(COLLECTION_LISTS)
+                .document(listId)
+                .collection(COLLECTION_INVITES)
+                .whereEqualTo("ownerUid", ownerUid)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        ListInvite::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                    )
+                        .filter { it.isPending() }
+                        .sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    val firestoreError = error.unwrapFirestoreError()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    Log.w(TAG, "Error observing Solo invites for $path", firestoreError ?: error)
+                    emit(emptyList())
+                },
+        )
+    }
+
+    fun observeMyPendingSoloInvites(userEmail: String?): Flow<List<ListInvite>> {
+        val cleanEmail = userEmail?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() }
+            ?: return flowOf(emptyList())
+        return flow {
+            emitAll(
+                db.collectionGroup(COLLECTION_INVITES)
+                    .whereEqualTo("email", cleanEmail)
+                    .whereEqualTo("status", ListInvite.STATUS_PENDING)
+                    .snapshots()
+                    .map { snapshot ->
+                        snapshot.toObjects(
+                            ListInvite::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                        ).filter { it.listId.isNotBlank() && it.isPending() }
+                    }
+                    .catch { error ->
+                        val firestoreError = error.unwrapFirestoreError()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        Log.w(TAG, "Error observing incoming Solo invites", firestoreError ?: error)
+                        emit(emptyList())
+                    },
+            )
+        }
+    }
+
+    /**
+     * Solo mode instant sharing: creates a pending /lists/{listId}/invites/{inviteId} with the
+     * selected role (Can edit / Can view) and sends an immediate notification to [targetEmail].
+     * No partner approval is required (only allowed when list.coupleId == null and owner.mode == solo).
+     */
+    suspend fun createSoloListInvite(
+        list: SharedList,
+        owner: UserProfile,
+        targetEmail: String,
+        role: MemberRole,
+        notificationsRepository: NotificationsRepository,
+    ): Result<String> {
+        var path = "$COLLECTION_LISTS/${list.id}/$COLLECTION_INVITES"
+        return try {
+            val uid = requireUserId()
+            require(list.id.isNotBlank()) { "listId must not be blank" }
+            require(list.isSoloList()) { "Partner-shared lists require partner approval." }
+            require(list.ownerUid == uid) { "Only the list owner can add people." }
+            val cleanEmail = targetEmail.trim().lowercase(Locale.ROOT)
+            require(cleanEmail.isNotBlank()) { "Please enter a valid Google email." }
+            require(!cleanEmail.equals(owner.email.trim(), ignoreCase = true)) {
+                "You already own this list."
+            }
+
+            // If this Solo list was previously marked Private (e.g., after a mode switch),
+            // make it shareable first so the invite rule and self-join succeed cleanly.
+            if (list.isPrivate) {
+                db.collection(COLLECTION_LISTS)
+                    .document(list.id)
+                    .update(
+                        mapOf(
+                            "isPrivate" to false,
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        ),
+                    )
+                    .await()
+            }
+
+            val ownerName = owner.displayName.ifBlank { owner.firstName.ifBlank { "Owner" } }.take(100)
+            val inviteRef = db.collection(COLLECTION_LISTS)
+                .document(list.id)
+                .collection(COLLECTION_INVITES)
+                .document()
+            path = inviteRef.path
+
+            val payload = hashMapOf<String, Any>(
+                "listId" to list.id,
+                "listTitle" to list.title.trim().take(100).ifEmpty { "Shared list" },
+                "listIcon" to list.icon.trim().take(16).ifEmpty { "📝" },
+                "listColorHex" to normalizeHexColor(list.colorHex),
+                "ownerUid" to uid,
+                "ownerName" to ownerName,
+                "email" to cleanEmail,
+                "role" to role.wireValue,
+                "status" to ListInvite.STATUS_PENDING,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            inviteRef.set(payload).await()
+
+            notificationsRepository.createNotification(
+                type = NotificationType.SOLO_MEMBER_ADDED,
+                coupleId = null,
+                listId = list.id,
+                listTitle = list.title,
+                actorUid = uid,
+                actorName = ownerName,
+                recipientEmail = cleanEmail,
+                targetEmail = cleanEmail,
+                memberRole = role,
+            )
+
+            Result.success(inviteRef.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Automatically activates a pending Solo list invite when the recipient is signed in:
+     * atomically marks the invite accepted and adds the user with their assigned role to the list.
+     */
+    suspend fun claimPendingSoloInvite(
+        invite: ListInvite,
+        joiner: UserProfile,
+    ): Result<Unit> {
+        val path = "$COLLECTION_LISTS/${invite.listId}/$COLLECTION_INVITES/${invite.id}"
+        return try {
+            val uid = requireUserId()
+            require(invite.listId.isNotBlank() && invite.id.isNotBlank()) { "Invalid invite" }
+            val displayName = joiner.displayName.ifBlank { joiner.firstName.ifBlank { "Member" } }.take(100)
+            val firstName = joiner.firstName.ifBlank { displayName.substringBefore(" ") }.take(60)
+            val email = joiner.email.trim().lowercase(Locale.ROOT)
+
+            val inviteRef = db.collection(COLLECTION_LISTS)
+                .document(invite.listId)
+                .collection(COLLECTION_INVITES)
+                .document(invite.id)
+            val listRef = db.collection(COLLECTION_LISTS).document(invite.listId)
+
+            val profileEntry = hashMapOf<String, Any?>(
+                "uid" to uid,
+                "displayName" to displayName,
+                "firstName" to firstName,
+                "email" to email,
+                "colorId" to joiner.userColorId,
+            )
+            if (!joiner.photoUrl.isNullOrBlank()) {
+                profileEntry["photoUrl"] = joiner.photoUrl
+            }
+
+            val batch = db.batch()
+            batch.update(
+                inviteRef,
+                mapOf(
+                    "status" to ListInvite.STATUS_ACCEPTED,
+                    "targetUid" to uid,
+                    "targetDisplayName" to displayName,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            )
+            batch.update(
+                listRef,
+                mapOf(
+                    "memberUids" to FieldValue.arrayUnion(uid),
+                    "extraMemberUids" to FieldValue.arrayUnion(uid),
+                    "extraMemberProfiles.$uid" to profileEntry,
+                    "memberRoles.$uid" to invite.resolvedRole().wireValue,
+                    "lastJoinedInviteId" to invite.id,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            )
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateSoloInviteRole(
+        listId: String,
+        inviteId: String,
+        newRole: MemberRole,
+    ): Result<Unit> {
+        val path = "$COLLECTION_LISTS/$listId/$COLLECTION_INVITES/$inviteId"
+        return try {
+            requireUserId()
+            db.collection(COLLECTION_LISTS)
+                .document(listId)
+                .collection(COLLECTION_INVITES)
+                .document(inviteId)
+                .update(
+                    mapOf(
+                        "role" to newRole.wireValue,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun revokeSoloInvite(
+        listId: String,
+        inviteId: String,
+    ): Result<Unit> {
+        val path = "$COLLECTION_LISTS/$listId/$COLLECTION_INVITES/$inviteId"
+        return try {
+            requireUserId()
+            db.collection(COLLECTION_LISTS)
+                .document(listId)
+                .collection(COLLECTION_INVITES)
+                .document(inviteId)
+                .update(
+                    mapOf(
+                        "status" to ListInvite.STATUS_REVOKED,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Changes an active collaborator's role (Can edit <-> Can view) on a Solo list and notifies them.
+     */
+    suspend fun updateSoloMemberRole(
+        list: SharedList,
+        targetUid: String,
+        newRole: MemberRole,
+        actorName: String,
+        notificationsRepository: NotificationsRepository,
+    ): Result<Unit> {
+        val path = "$COLLECTION_LISTS/${list.id}"
+        return try {
+            val uid = requireUserId()
+            require(list.isSoloList() && list.ownerUid == uid) { "Only the Solo list owner can change roles." }
+            require(targetUid in list.extraMemberUids) { "Target user is not a member of this list." }
+
+            val updatedRoles = list.memberRoles.toMutableMap().apply {
+                put(targetUid, newRole.wireValue)
+            }
+            db.collection(COLLECTION_LISTS)
+                .document(list.id)
+                .update(
+                    mapOf(
+                        "memberRoles" to updatedRoles,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                )
+                .await()
+
+            val targetEmail = (list.extraMemberProfiles[targetUid]?.get("email") as? String)
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+            notificationsRepository.createNotification(
+                type = NotificationType.MEMBER_ROLE_CHANGED,
+                coupleId = null,
+                listId = list.id,
+                listTitle = list.title,
+                actorUid = uid,
+                actorName = actorName,
+                recipientUid = targetUid,
+                recipientEmail = targetEmail,
+                targetEmail = targetEmail,
+                memberRole = newRole,
+            )
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Called when switching from Solo mode -> Partner mode:
+     * For privacy, sets all existing Solo lists owned by the user to Private until the user
+     * explicitly chooses to share them with their partner. Never deletes any lists or items.
+     */
+    suspend fun setAllPersonalSoloListsPrivate(lists: List<SharedList>): Result<Unit> {
+        return try {
+            val uid = requireUserId()
+            val toPrivatize = lists.filter { list ->
+                list.ownerUid == uid && list.isSoloList() && !list.isPrivate
+            }
+            if (toPrivatize.isEmpty()) return Result.success(Unit)
+
+            toPrivatize.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { list ->
+                    val ref = db.collection(COLLECTION_LISTS).document(list.id)
+                    batch.update(
+                        ref,
+                        mapOf(
+                            "isPrivate" to true,
+                            "memberUids" to listOf(uid),
+                            "extraMemberUids" to emptyList<String>(),
+                            "extraMemberProfiles" to emptyMap<String, Any>(),
+                            "memberRoles" to emptyMap<String, String>(),
+                            "notifyOnActivity" to false,
+                            "activityNotifyUids" to emptyList<String>(),
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        ),
+                    )
+                }
+                batch.commit().await()
+            }
+
+            toPrivatize.forEach { list ->
+                runCatching {
+                    db.collection(COLLECTION_SHARE_LINKS).document(list.id).delete().await()
+                }
+            }
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, COLLECTION_LISTS)
             Result.failure(e)
         }
     }
@@ -384,7 +769,7 @@ class ListsRepository(
                         "updatedAt" to FieldValue.serverTimestamp(),
                     ),
                 )
-                .await()
+                .awaitOfflineSafe(path)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -408,7 +793,7 @@ class ListsRepository(
             db.collection(COLLECTION_LISTS)
                 .document(listId)
                 .update(updates)
-                .await()
+                .awaitOfflineSafe(path)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -645,7 +1030,7 @@ class ListsRepository(
                 reminderCount = 0,
             )
 
-            itemRef.set(payload).await()
+            itemRef.set(payload).awaitOfflineSafe(path)
             touchListUpdatedAt(listId)
             Result.success(itemRef.id)
         } catch (e: CancellationException) {
@@ -699,7 +1084,7 @@ class ListsRepository(
                 .collection(COLLECTION_ITEMS)
                 .document(itemId)
                 .update(updates)
-                .await()
+                .awaitOfflineSafe(path)
             touchListUpdatedAt(listId)
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -729,7 +1114,7 @@ class ListsRepository(
                 .collection(COLLECTION_ITEMS)
                 .document(itemId)
                 .update(updates)
-                .await()
+                .awaitOfflineSafe(path)
             touchListUpdatedAt(listId)
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -749,7 +1134,7 @@ class ListsRepository(
                 .collection(COLLECTION_ITEMS)
                 .document(itemId)
                 .delete()
-                .await()
+                .awaitOfflineSafe(path)
             touchListUpdatedAt(listId)
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -796,7 +1181,7 @@ class ListsRepository(
                 reminderCount = item.reminderCount.coerceAtLeast(0),
             )
 
-            itemRef.set(payload).await()
+            itemRef.set(payload).awaitOfflineSafe(path)
             touchListUpdatedAt(listId)
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -832,7 +1217,7 @@ class ListsRepository(
                     )
                 }
             }
-            batch.commit().await()
+            batch.commit().awaitOfflineSafe(path)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -841,6 +1226,480 @@ class ListsRepository(
             Result.failure(e)
         }
     }
+
+    /**
+     * Renames a list title in place (preserving all other fields and permissions).
+     */
+    suspend fun updateListTitle(listId: String, newTitle: String): Result<Unit> {
+        val path = "$COLLECTION_LISTS/$listId"
+        return try {
+            requireUserId()
+            val cleanTitle = newTitle.trim().take(100)
+            require(cleanTitle.isNotEmpty()) { "List title cannot be empty." }
+            db.collection(COLLECTION_LISTS)
+                .document(listId)
+                .update(
+                    mapOf(
+                        "title" to cleanTitle,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                )
+                .awaitOfflineSafe(path)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Batch-inserts multiple items (used when pasting multi-line text into an inline item).
+     */
+    suspend fun addItemsBatch(
+        listId: String,
+        titles: List<String>,
+        assignedToUids: List<String>,
+        notes: String = "",
+        startingSortOrder: Long,
+        sortOrderStep: Long = SORT_ORDER_STEP,
+    ): Result<List<String>> {
+        val path = "$COLLECTION_LISTS/$listId/$COLLECTION_ITEMS"
+        return try {
+            val uid = requireUserId()
+            val cleanTitles = titles.mapNotNull { it.trim().take(200).takeIf(String::isNotEmpty) }
+            if (cleanTitles.isEmpty()) return Result.success(emptyList())
+
+            val itemsCol = db.collection(COLLECTION_LISTS)
+                .document(listId)
+                .collection(COLLECTION_ITEMS)
+            val createdIds = mutableListOf<String>()
+            var currentSort = startingSortOrder
+
+            cleanTitles.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { title ->
+                    val ref = itemsCol.document()
+                    val payload = buildItemCreatePayload(
+                        title = title,
+                        notes = notes.trim().take(2000),
+                        isDone = false,
+                        doneByUid = null,
+                        doneAt = null,
+                        dueDate = null,
+                        hasDueTime = false,
+                        createdByUid = uid,
+                        assignedToUids = assignedToUids.distinct().take(4),
+                        priority = ItemPriority.NONE,
+                        sortOrder = currentSort,
+                    )
+                    batch.set(ref, payload)
+                    createdIds.add(ref.id)
+                    currentSort += sortOrderStep
+                }
+                batch.commit().awaitOfflineSafe(path)
+            }
+            touchListUpdatedAt(listId)
+            Result.success(createdIds)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Unchecks all provided completed items in atomic WriteBatch chunks.
+     */
+    suspend fun uncheckItemsBatch(listId: String, itemIds: List<String>): Result<Unit> {
+        val path = "$COLLECTION_LISTS/$listId/$COLLECTION_ITEMS"
+        return try {
+            requireUserId()
+            val cleanIds = itemIds.filter { it.isNotBlank() }.distinct()
+            if (cleanIds.isEmpty()) return Result.success(Unit)
+            val itemsCol = db.collection(COLLECTION_LISTS)
+                .document(listId)
+                .collection(COLLECTION_ITEMS)
+
+            cleanIds.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { id ->
+                    batch.update(
+                        itemsCol.document(id),
+                        mapOf<String, Any?>(
+                            "isDone" to false,
+                            "doneByUid" to null,
+                            "doneAt" to null,
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        ),
+                    )
+                }
+                batch.commit().awaitOfflineSafe(path)
+            }
+            touchListUpdatedAt(listId)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Deletes all provided completed items in atomic WriteBatch chunks.
+     */
+    suspend fun deleteItemsBatch(listId: String, itemIds: List<String>): Result<Unit> {
+        val path = "$COLLECTION_LISTS/$listId/$COLLECTION_ITEMS"
+        return try {
+            requireUserId()
+            val cleanIds = itemIds.filter { it.isNotBlank() }.distinct()
+            if (cleanIds.isEmpty()) return Result.success(Unit)
+            val itemsCol = db.collection(COLLECTION_LISTS)
+                .document(listId)
+                .collection(COLLECTION_ITEMS)
+
+            cleanIds.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { id ->
+                    batch.delete(itemsCol.document(id))
+                }
+                batch.commit().awaitOfflineSafe(path)
+            }
+            touchListUpdatedAt(listId)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Commits all reviewed import targets (new lists + shareLinks + items, and/or items appended to
+     * existing lists) in ONE atomic Firestore transaction when total writes <= [MAX_TRANSACTION_WRITES].
+     * For very large files (> 450 writes), runs the primary transaction for all list headers + the first
+     * chunk of items, then streams remaining items in 400-item batches — rolling back automatically if
+     * any overflow batch fails. Returns an immutable [AppliedImportReceipt] enabling exact Undo.
+     */
+    suspend fun applyImportTransaction(
+        targets: List<ImportCommitTarget>,
+        couple: Couple?,
+        ownerFirstName: String,
+        ownerMode: AppMode,
+    ): Result<AppliedImportReceipt> {
+        val path = COLLECTION_LISTS
+        return try {
+            val uid = requireUserId()
+            val cleanOwnerName = ownerFirstName.trim().take(60).ifEmpty { "Owner" }
+
+            // 1. Prepare deterministic DocumentReferences and validated payloads before touching Firestore.
+            val newListWrites = mutableListOf<PreparedDocWrite>()
+            val shareLinkWrites = mutableListOf<PreparedDocWrite>()
+            val existingListRefsToVerify = linkedMapOf<String, DocumentReference>()
+            val itemWrites = mutableListOf<PreparedItemWrite>()
+
+            val createdListIds = mutableListOf<String>()
+            val createdShareLinkIds = mutableListOf<String>()
+            val insertedItemIdsByListId = linkedMapOf<String, MutableList<String>>()
+            val runningSortOrderByListId = mutableMapOf<String, Long>()
+
+            for (target in targets) {
+                val cleanItems = target.items.mapNotNull { spec ->
+                    val cleanTitle = spec.title.trim().take(200)
+                    if (cleanTitle.isEmpty()) null else spec.copy(title = cleanTitle)
+                }
+                if (cleanItems.isEmpty()) continue
+
+                val targetListRef: DocumentReference
+                val targetListId: String
+
+                when (target) {
+                    is ImportCommitTarget.NewList -> {
+                        val cleanTitle = target.title.trim().take(100)
+                        require(cleanTitle.isNotEmpty()) { "List title cannot be empty." }
+                        val cleanIcon = target.icon.trim().ifEmpty { "📥" }.take(16)
+                        val cleanCategory = target.category.trim().ifEmpty { "Other" }.take(60)
+                        val normalizedColor = normalizeHexColor(target.colorHex)
+                        val effectiveCouple = if (ownerMode == AppMode.SOLO) null else couple
+                        val effectiveIsPrivate = if (ownerMode == AppMode.SOLO) false else target.isPrivate
+                        val coupleId = effectiveCouple?.id?.takeIf { it.isNotBlank() }
+                        val memberUids = resolveMemberUids(
+                            ownerUid = uid,
+                            isPrivate = effectiveIsPrivate,
+                            couple = effectiveCouple,
+                        )
+
+                        targetListRef = db.collection(COLLECTION_LISTS).document()
+                        targetListId = targetListRef.id
+                        createdListIds.add(targetListId)
+
+                        val listPayload = mutableMapOf<String, Any>(
+                            "title" to cleanTitle,
+                            "icon" to cleanIcon,
+                            "colorHex" to normalizedColor,
+                            "category" to cleanCategory,
+                            "isPrivate" to effectiveIsPrivate,
+                            "ownerUid" to uid,
+                            "memberUids" to memberUids,
+                            "notifyOnActivity" to false,
+                            "activityNotifyUids" to emptyList<String>(),
+                            "archived" to false,
+                            "pinned" to false,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        )
+                        if (coupleId != null) {
+                            listPayload["coupleId"] = coupleId
+                        }
+                        newListWrites.add(PreparedDocWrite(targetListRef, listPayload))
+
+                        if (!effectiveIsPrivate) {
+                            val shareLinkRef = db.collection(COLLECTION_SHARE_LINKS).document(targetListId)
+                            val sharePayload = hashMapOf<String, Any>(
+                                "listId" to targetListId,
+                                "ownerUid" to uid,
+                                "ownerFirstName" to cleanOwnerName,
+                                "ownerMode" to ownerMode.wireValue,
+                                "listTitle" to cleanTitle,
+                                "listIcon" to cleanIcon,
+                                "listColorHex" to normalizedColor,
+                                "shareable" to true,
+                                "updatedAt" to FieldValue.serverTimestamp(),
+                            )
+                            if (coupleId != null && effectiveCouple.memberUids.size == 2) {
+                                sharePayload["coupleId"] = coupleId
+                                sharePayload["partnerUids"] = effectiveCouple.memberUids
+                            }
+                            shareLinkWrites.add(PreparedDocWrite(shareLinkRef, sharePayload))
+                            createdShareLinkIds.add(targetListId)
+                        }
+                    }
+
+                    is ImportCommitTarget.ExistingList -> {
+                        require(target.listId.isNotBlank()) { "Target listId must not be blank." }
+                        targetListId = target.listId
+                        targetListRef = db.collection(COLLECTION_LISTS).document(targetListId)
+                        existingListRefsToVerify[targetListId] = targetListRef
+                    }
+                }
+
+                var currentSort = runningSortOrderByListId.getOrPut(targetListId) { target.startingSortOrder }
+                val itemsCol = targetListRef.collection(COLLECTION_ITEMS)
+                val idBucket = insertedItemIdsByListId.getOrPut(targetListId) { mutableListOf() }
+
+                for (spec in cleanItems) {
+                    currentSort += SORT_ORDER_STEP
+                    val itemRef = itemsCol.document()
+                    val payload = buildItemCreatePayload(
+                        title = spec.title,
+                        notes = "",
+                        isDone = spec.isDone,
+                        doneByUid = if (spec.isDone) uid else null,
+                        doneAt = null,
+                        dueDate = spec.dueDateMillis?.let { Timestamp(Date(it)) },
+                        hasDueTime = false,
+                        createdByUid = uid,
+                        assignedToUids = spec.assignedToUids.distinct().take(4),
+                        priority = ItemPriority.NONE,
+                        sortOrder = currentSort,
+                    )
+                    itemWrites.add(PreparedItemWrite(targetListId, itemRef.id, itemRef, payload))
+                    idBucket.add(itemRef.id)
+                }
+                runningSortOrderByListId[targetListId] = currentSort
+            }
+
+            if (itemWrites.isEmpty()) {
+                return Result.success(
+                    AppliedImportReceipt(
+                        createdListIds = emptyList(),
+                        createdShareLinkIds = emptyList(),
+                        insertedItemIdsByListId = emptyMap(),
+                        totalImportedItems = 0,
+                        totalTouchedLists = 0,
+                        singleTargetListId = null,
+                    ),
+                )
+            }
+
+            val headerWriteCount = newListWrites.size + shareLinkWrites.size + existingListRefsToVerify.size
+            val primaryItemLimit = (MAX_TRANSACTION_WRITES - headerWriteCount).coerceAtLeast(1)
+            val primaryItems = itemWrites.take(primaryItemLimit)
+            val overflowItems = itemWrites.drop(primaryItemLimit)
+
+            // 2. Execute primary commit in ONE atomic Firestore transaction (with single-batch offline fallback).
+            val primaryCommitSucceeded = try {
+                db.runTransaction { tx ->
+                    // All reads MUST precede writes in a Firestore transaction.
+                    for ((_, existingRef) in existingListRefsToVerify) {
+                        val snap = tx.get(existingRef)
+                        if (!snap.exists()) {
+                            throw IllegalStateException("Selected target list is no longer available.")
+                        }
+                    }
+                    for (write in newListWrites) {
+                        tx.set(write.ref, write.payload)
+                    }
+                    for (write in shareLinkWrites) {
+                        tx.set(write.ref, write.payload)
+                    }
+                    for (itemWrite in primaryItems) {
+                        tx.set(itemWrite.ref, itemWrite.payload)
+                    }
+                    for ((_, existingRef) in existingListRefsToVerify) {
+                        tx.update(existingRef, "updatedAt", FieldValue.serverTimestamp())
+                    }
+                }.await()
+                true
+            } catch (e: FirebaseFirestoreException) {
+                if (e.code == FirebaseFirestoreException.Code.UNAVAILABLE) {
+                    // Device is offline: commit the exact same primary set as a single atomic WriteBatch
+                    // so offline imports succeed and sync atomically once reconnected.
+                    val batch = db.batch()
+                    for (write in newListWrites) batch.set(write.ref, write.payload)
+                    for (write in shareLinkWrites) batch.set(write.ref, write.payload)
+                    for (itemWrite in primaryItems) batch.set(itemWrite.ref, itemWrite.payload)
+                    for ((_, existingRef) in existingListRefsToVerify) {
+                        batch.update(existingRef, "updatedAt", FieldValue.serverTimestamp())
+                    }
+                    batch.commit().awaitOfflineSafe(path)
+                    true
+                } else {
+                    throw e
+                }
+            }
+
+            // 3. For very large files (> 450 ops), stream overflow items in 400-item batches and roll
+            //    back everything committed so far if any chunk fails.
+            if (primaryCommitSucceeded && overflowItems.isNotEmpty()) {
+                val committedByList = linkedMapOf<String, MutableList<String>>()
+                primaryItems.forEach { w ->
+                    committedByList.getOrPut(w.listId) { mutableListOf() }.add(w.itemId)
+                }
+                try {
+                    overflowItems.chunked(400).forEach { chunk ->
+                        val batch = db.batch()
+                        chunk.forEach { w -> batch.set(w.ref, w.payload) }
+                        batch.commit().awaitOfflineSafe(path)
+                        chunk.forEach { w ->
+                            committedByList.getOrPut(w.listId) { mutableListOf() }.add(w.itemId)
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (overflowError: Exception) {
+                    val partialReceipt = AppliedImportReceipt(
+                        createdListIds = createdListIds.toList(),
+                        createdShareLinkIds = createdShareLinkIds.toList(),
+                        insertedItemIdsByListId = committedByList.mapValues { it.value.toList() },
+                        totalImportedItems = committedByList.values.sumOf { it.size },
+                        totalTouchedLists = committedByList.size,
+                        singleTargetListId = committedByList.keys.singleOrNull(),
+                    )
+                    runCatching { undoImport(partialReceipt) }
+                    throw overflowError
+                }
+            }
+
+            val touchedListIds = insertedItemIdsByListId.keys.toList()
+            Result.success(
+                AppliedImportReceipt(
+                    createdListIds = createdListIds.toList(),
+                    createdShareLinkIds = createdShareLinkIds.toList(),
+                    insertedItemIdsByListId = insertedItemIdsByListId.mapValues { it.value.toList() },
+                    totalImportedItems = itemWrites.size,
+                    totalTouchedLists = touchedListIds.size,
+                    singleTargetListId = touchedListIds.singleOrNull(),
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Exact rollback for a previously applied import using [AppliedImportReceipt]:
+     * - Existing lists: removes ONLY the exact item IDs created by that import (preserving pre-existing items).
+     * - Newly created lists: removes their shareLink metadata, their imported items, and the list documents.
+     */
+    suspend fun undoImport(receipt: AppliedImportReceipt): Result<Unit> {
+        val path = COLLECTION_LISTS
+        return try {
+            requireUserId()
+            val createdListSet = receipt.createdListIds.toSet()
+
+            // 1. Delete /shareLinks/{listId} for created non-private lists FIRST while parent list docs still exist.
+            for (shareId in receipt.createdShareLinkIds) {
+                runCatching {
+                    db.collection(COLLECTION_SHARE_LINKS).document(shareId).delete().awaitOfflineSafe(
+                        "$COLLECTION_SHARE_LINKS/$shareId",
+                    )
+                }
+            }
+
+            // 2. Remove exact imported items from existing lists (leaving pre-existing items untouched).
+            for ((listId, itemIds) in receipt.insertedItemIdsByListId) {
+                if (listId in createdListSet || itemIds.isEmpty()) continue
+                val listRef = db.collection(COLLECTION_LISTS).document(listId)
+                val itemsCol = listRef.collection(COLLECTION_ITEMS)
+                val itemChunks = itemIds.chunked(400)
+                itemChunks.forEachIndexed { idx, chunk ->
+                    val batch = db.batch()
+                    chunk.forEach { itemId -> batch.delete(itemsCol.document(itemId)) }
+                    if (idx == itemChunks.lastIndex) {
+                        batch.update(listRef, "updatedAt", FieldValue.serverTimestamp())
+                    }
+                    batch.commit().awaitOfflineSafe("$COLLECTION_LISTS/$listId/$COLLECTION_ITEMS")
+                }
+            }
+
+            // 3. Delete newly created lists along with their imported items (items first so parent rules pass).
+            for (listId in receipt.createdListIds) {
+                val listRef = db.collection(COLLECTION_LISTS).document(listId)
+                val itemsCol = listRef.collection(COLLECTION_ITEMS)
+                val itemIds = receipt.insertedItemIdsByListId[listId].orEmpty()
+                if (itemIds.size <= 400) {
+                    val batch = db.batch()
+                    itemIds.forEach { itemId -> batch.delete(itemsCol.document(itemId)) }
+                    batch.delete(listRef)
+                    batch.commit().awaitOfflineSafe("$COLLECTION_LISTS/$listId")
+                } else {
+                    itemIds.chunked(400).forEach { chunk ->
+                        val batch = db.batch()
+                        chunk.forEach { itemId -> batch.delete(itemsCol.document(itemId)) }
+                        batch.commit().awaitOfflineSafe("$COLLECTION_LISTS/$listId/$COLLECTION_ITEMS")
+                    }
+                    listRef.delete().awaitOfflineSafe("$COLLECTION_LISTS/$listId")
+                }
+            }
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    private data class PreparedDocWrite(
+        val ref: DocumentReference,
+        val payload: Map<String, Any>,
+    )
+
+    private data class PreparedItemWrite(
+        val listId: String,
+        val itemId: String,
+        val ref: DocumentReference,
+        val payload: Map<String, Any>,
+    )
 
     private fun resolveMemberUids(
         ownerUid: String,
@@ -921,6 +1780,7 @@ class ListsRepository(
         list: SharedList,
         ownerFirstName: String,
         couple: Couple?,
+        ownerMode: AppMode = if (list.isSoloList()) AppMode.SOLO else AppMode.PARTNER,
     ): Result<Unit> {
         if (list.isPrivate || list.id.isBlank()) {
             return Result.success(Unit)
@@ -936,6 +1796,7 @@ class ListsRepository(
                 "listId" to list.id,
                 "ownerUid" to list.ownerUid,
                 "ownerFirstName" to cleanOwnerName,
+                "ownerMode" to ownerMode.wireValue,
                 "listTitle" to cleanTitle,
                 "listIcon" to cleanIcon,
                 "listColorHex" to normalizeHexColor(list.colorHex),
@@ -1009,9 +1870,60 @@ class ListsRepository(
     }
 
     companion object {
+        private const val TAG = "ListsRepository"
+        private const val OFFLINE_WRITE_ACK_TIMEOUT_MS = 1800L
+        private const val MAX_TRANSACTION_WRITES = 450
         const val COLLECTION_LISTS = "lists"
         const val COLLECTION_ITEMS = "items"
+        const val COLLECTION_INVITES = "invites"
         const val COLLECTION_SHARE_LINKS = "shareLinks"
         const val SORT_ORDER_STEP = 1000L
     }
 }
+
+/**
+ * Payload specification for a single reviewed item being committed during "Apply import".
+ */
+data class ImportedItemSpec(
+    val title: String,
+    val isDone: Boolean = false,
+    val dueDateMillis: Long? = null,
+    val assignedToUids: List<String> = emptyList(),
+)
+
+/**
+ * Target list specification inside a single atomic [ListsRepository.applyImportTransaction] commit.
+ */
+sealed interface ImportCommitTarget {
+    val items: List<ImportedItemSpec>
+    val startingSortOrder: Long
+
+    data class NewList(
+        val title: String,
+        val icon: String = "📥",
+        val colorHex: String,
+        val category: String = "Other",
+        val isPrivate: Boolean,
+        override val items: List<ImportedItemSpec>,
+        override val startingSortOrder: Long = 0L,
+    ) : ImportCommitTarget
+
+    data class ExistingList(
+        val listId: String,
+        override val items: List<ImportedItemSpec>,
+        override val startingSortOrder: Long = 0L,
+    ) : ImportCommitTarget
+}
+
+/**
+ * Immutable receipt returned by [ListsRepository.applyImportTransaction], recording every exact
+ * list ID, share-link ID, and item ID created so Undo removes strictly what was imported.
+ */
+data class AppliedImportReceipt(
+    val createdListIds: List<String>,
+    val createdShareLinkIds: List<String>,
+    val insertedItemIdsByListId: Map<String, List<String>>,
+    val totalImportedItems: Int,
+    val totalTouchedLists: Int,
+    val singleTargetListId: String?,
+)

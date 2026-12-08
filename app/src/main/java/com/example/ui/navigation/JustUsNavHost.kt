@@ -17,8 +17,10 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,10 +58,14 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.core.motion.JustUsMotion
 import com.example.core.motion.LocalReduceMotion
+import com.example.core.network.NetworkConnectivityMonitor
+import com.example.core.network.OfflineStatusPill
 import com.example.core.ui.UiState
 import com.example.data.firebase.FirestoreProvider
 import com.example.data.model.ExtraMemberSummary
+import com.example.data.model.ListInvite
 import com.example.data.model.ListItem
+import com.example.data.model.MemberRole
 import com.example.data.model.SharedList
 import androidx.compose.ui.platform.LocalView
 import androidx.fragment.app.FragmentActivity
@@ -67,6 +73,7 @@ import com.example.data.auth.findActivity
 import com.example.data.preferences.HomeViewMode
 import com.example.data.preferences.UserPreferences
 import com.example.data.repository.ApprovalsRepository
+import com.example.data.repository.AppliedImportReceipt
 import com.example.data.repository.ListsRepository
 import com.example.data.repository.NotificationsRepository
 import com.example.notifications.InAppNotificationBus
@@ -80,7 +87,10 @@ import com.example.ui.components.InAppNotificationBannerOverlay
 import com.example.ui.components.ListEditorSheet
 import com.example.ui.components.NotificationPrefsSheet
 import com.example.ui.components.PartnerInviteSheet
+import com.example.ui.components.SoloShareListSheet
 import com.example.ui.screens.home.HomeScreen
+import com.example.ui.screens.importing.ImportListScreen
+import com.example.ui.screens.importing.ImportListViewModel
 import com.example.ui.screens.lists.ListDetailScreen
 import com.example.ui.screens.lists.ListDetailViewModel
 import com.example.ui.screens.lists.ListsViewModel
@@ -97,6 +107,7 @@ import com.example.ui.session.SessionActionState
 import com.example.ui.session.SessionData
 import com.example.ui.session.SessionViewModel
 import com.example.updater.AppUpdaterViewModel
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /**
@@ -144,6 +155,7 @@ fun JustUsNavShell(
     var initializedHomeView by rememberSaveable { mutableStateOf(false) }
     var lastSyncedDefaultView by rememberSaveable { mutableStateOf(HomeViewMode.LIST) }
     var autoExpandUpdatesNonce by rememberSaveable { mutableIntStateOf(0) }
+    val importListViewModel: ImportListViewModel = viewModel()
 
     // Respect Settings > Appearance > "Default home view" and "Remember last view"
     LaunchedEffect(settingsUiState) {
@@ -177,14 +189,78 @@ fun JustUsNavShell(
     val reduceMotion = LocalReduceMotion.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val localizedContext = LocalContext.current
+    val isOnline by remember(localizedContext) {
+        NetworkConnectivityMonitor.observeIsOnline(localizedContext)
+    }.collectAsStateWithLifecycle(initialValue = NetworkConnectivityMonitor.isCurrentlyOnline(localizedContext))
 
     val showSnackbar: (String) -> Unit = { message ->
         coroutineScope.launch { snackbarHostState.showSnackbar(message) }
     }
 
-    // Keep ListsViewModel informed of active couple for shared lists & couple categories
-    LaunchedEffect(sessionData.couple) {
-        listsViewModel.updateActiveCouple(sessionData.couple)
+    val importListsRepository = remember(localizedContext) {
+        ListsRepository(FirestoreProvider.getDatabase(localizedContext.applicationContext))
+    }
+
+    val handleImportApplied: (AppliedImportReceipt) -> Unit = { receipt ->
+        if (!receipt.singleTargetListId.isNullOrBlank()) {
+            navController.navigate(listDetailRoute(receipt.singleTargetListId)) {
+                popUpTo(ROUTE_IMPORT) { inclusive = true }
+                launchSingleTop = true
+            }
+        } else {
+            navController.popBackStack()
+        }
+
+        coroutineScope.launch {
+            val message = if (receipt.totalImportedItems == 1) {
+                localizedContext.getString(R.string.import_applied_snackbar_one)
+            } else {
+                localizedContext.getString(
+                    R.string.import_applied_snackbar,
+                    receipt.totalImportedItems,
+                )
+            }
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = localizedContext.getString(R.string.item_undo_action),
+                withDismissAction = true,
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                val undoResult = importListsRepository.undoImport(receipt)
+                if (undoResult.isSuccess) {
+                    val activeListArg = navController.currentBackStackEntry?.arguments?.getString("listId")
+                    if (activeListArg != null && activeListArg in receipt.createdListIds) {
+                        navController.navigate(ROUTE_HOME) {
+                            popUpTo(ROUTE_HOME) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    }
+                    snackbarHostState.showSnackbar(
+                        localizedContext.getString(R.string.import_undone_snackbar),
+                    )
+                } else {
+                    snackbarHostState.showSnackbar(
+                        localizedContext.getString(R.string.import_undo_failed_snackbar),
+                    )
+                }
+            }
+        }
+    }
+
+    // Keep ListsViewModel informed of active AppMode + couple for Solo/Partner lists & categories
+    LaunchedEffect(sessionData.profile.resolvedMode(), sessionData.couple) {
+        listsViewModel.updateSessionContext(
+            mode = sessionData.profile.resolvedMode(),
+            couple = sessionData.couple,
+        )
+    }
+
+    // Automatically activate any pending Solo list invites addressed to this user's Google email
+    LaunchedEffect(sessionData.profile.uid, sessionData.profile.email) {
+        approvalsViewModel.startAutoClaimingSoloInvites(sessionData.profile) { listTitle ->
+            showSnackbar(localizedContext.getString(R.string.solo_list_joined_snackbar, listTitle))
+        }
     }
 
     // Feed live lists & items into RemindersViewModel so offline exact alarms stay in sync
@@ -236,6 +312,18 @@ fun JustUsNavShell(
                     restoreState = true
                 }
                 updaterViewModel.checkForUpdates(manual = true)
+            }
+            is AppDeepLinkTarget.ImportContent -> {
+                importListViewModel.parseSharedContent(
+                    context = localizedContext,
+                    sharedText = target.sharedText,
+                    sharedSubject = target.sharedSubject,
+                    sharedUris = target.sharedUris,
+                    defaultUntitledTitle = localizedContext.getString(R.string.import_default_list_title),
+                )
+                navController.navigate(ROUTE_IMPORT) {
+                    launchSingleTop = true
+                }
             }
         }
         onConsumeDeepLink()
@@ -313,6 +401,98 @@ fun JustUsNavShell(
         )
     }
 
+    val handleAddSoloPerson: (SharedList, String, MemberRole, () -> Unit) -> Unit = { list, email, role, onDone ->
+        approvalsViewModel.addSoloPerson(
+            list = list,
+            owner = sessionData.profile,
+            targetEmail = email,
+            role = role,
+            onSuccess = {
+                onDone()
+                showSnackbar(localizedContext.getString(R.string.solo_share_added_snackbar, email))
+            },
+        )
+    }
+
+    val handleChangeSoloMemberRole: (SharedList, ExtraMemberSummary, MemberRole) -> Unit = { list, member, newRole ->
+        val actorName = sessionData.profile.firstName
+            .ifBlank { sessionData.profile.displayName }
+            .ifBlank { localizedContext.getString(R.string.greeting_fallback_name) }
+        approvalsViewModel.changeSoloMemberRole(
+            list = list,
+            targetUid = member.uid,
+            newRole = newRole,
+            actorName = actorName,
+            onSuccess = {
+                val label = member.displayName.ifBlank { member.email }
+                showSnackbar(localizedContext.getString(R.string.solo_share_role_updated_snackbar, label))
+            },
+        )
+    }
+
+    val handleUpdateSoloInviteRole: (String, ListInvite, MemberRole) -> Unit = { listId, invite, newRole ->
+        approvalsViewModel.updateSoloInviteRole(
+            listId = listId,
+            inviteId = invite.id,
+            newRole = newRole,
+            onSuccess = {
+                showSnackbar(localizedContext.getString(R.string.solo_share_role_updated_snackbar, invite.email))
+            },
+        )
+    }
+
+    val handleRevokeSoloInvite: (String, ListInvite) -> Unit = { listId, invite ->
+        approvalsViewModel.revokeSoloInvite(
+            listId = listId,
+            inviteId = invite.id,
+            onSuccess = {
+                showSnackbar(localizedContext.getString(R.string.solo_share_invite_revoked_snackbar))
+            },
+        )
+    }
+
+    // Solo share bottom sheet when triggered directly from Home
+    var soloShareSheetListId by rememberSaveable { mutableStateOf<String?>(null) }
+    val soloShareList = remember(soloShareSheetListId, visibleLists) {
+        soloShareSheetListId?.let { id -> visibleLists.firstOrNull { it.id == id } }
+    }
+    if (soloShareList != null) {
+        val soloInvites by remember(soloShareList.id) {
+            approvalsViewModel.observeSoloInvitesForList(soloShareList.id)
+        }.collectAsStateWithLifecycle(initialValue = emptyList())
+        SoloShareListSheet(
+            list = soloShareList,
+            soloInvites = soloInvites,
+            isMutating = approvalsUiState.isMutating,
+            validateEmail = { email ->
+                approvalsViewModel.validateAddPersonEmail(email, soloShareList, sessionData.couple, soloInvites)
+            },
+            onAddPerson = { email, role, onDone ->
+                handleAddSoloPerson(soloShareList, email, role, onDone)
+            },
+            onChangeMemberRole = { member, newRole ->
+                handleChangeSoloMemberRole(soloShareList, member, newRole)
+            },
+            onRemoveMember = { member ->
+                handleRemoveExtraMember(soloShareList, member)
+            },
+            onUpdateInviteRole = { invite, newRole ->
+                handleUpdateSoloInviteRole(soloShareList.id, invite, newRole)
+            },
+            onRevokeInvite = { invite ->
+                handleRevokeSoloInvite(soloShareList.id, invite)
+            },
+            onShareLink = {
+                listsViewModel.ensureShareLinkMetadata(soloShareList)
+                JustUsShareLinks.shareListViaSystemSheet(
+                    context = localizedContext,
+                    list = soloShareList,
+                )
+            },
+            onDismiss = { soloShareSheetListId = null },
+        )
+    }
+
     // Partner Invite modal sheet
     if (actionState.isInviteSheetVisible) {
         PartnerInviteSheet(
@@ -327,10 +507,18 @@ fun JustUsNavShell(
     // Create / Edit List full-height modal sheet
     if (listsActionState.isCreateSheetVisible) {
         val editing = listsActionState.editingList
+        val isSoloMode = sessionData.profile.isSoloMode()
+        val editingSoloInvites by remember(editing?.id) {
+            if (editing != null && editing.isSoloList()) {
+                approvalsViewModel.observeSoloInvitesForList(editing.id)
+            } else {
+                flowOf(emptyList())
+            }
+        }.collectAsStateWithLifecycle(initialValue = emptyList())
         ListEditorSheet(
             existingList = editing,
             currentUserId = sessionData.profile.uid,
-            isPaired = sessionData.couple != null,
+            isPaired = !isSoloMode && sessionData.couple != null,
             categories = categories,
             isSaving = listsActionState.isSaving,
             onDismiss = listsViewModel::dismissListSheet,
@@ -359,7 +547,14 @@ fun JustUsNavShell(
             },
             isMutatingPeople = approvalsUiState.isMutating,
             validateAddPersonEmail = if (editing != null) {
-                { email -> approvalsViewModel.validateAddPersonEmail(email, editing, sessionData.couple) }
+                { email ->
+                    approvalsViewModel.validateAddPersonEmail(
+                        rawEmail = email,
+                        list = editing,
+                        couple = sessionData.couple,
+                        pendingSoloInvites = editingSoloInvites,
+                    )
+                }
             } else {
                 null
             },
@@ -374,6 +569,28 @@ fun JustUsNavShell(
                 null
             },
             onCancelPendingRequest = handleCancelPendingRequest,
+            isSoloMode = isSoloMode,
+            soloInvites = editingSoloInvites,
+            onAddSoloPerson = if (editing != null) {
+                { email, role, onDone -> handleAddSoloPerson(editing, email, role, onDone) }
+            } else {
+                null
+            },
+            onChangeSoloMemberRole = if (editing != null) {
+                { member, role -> handleChangeSoloMemberRole(editing, member, role) }
+            } else {
+                null
+            },
+            onUpdateSoloInviteRole = if (editing != null) {
+                { invite, role -> handleUpdateSoloInviteRole(editing.id, invite, role) }
+            } else {
+                null
+            },
+            onRevokeSoloInvite = if (editing != null) {
+                { invite -> handleRevokeSoloInvite(editing.id, invite) }
+            } else {
+                null
+            },
         )
     }
 
@@ -406,6 +623,15 @@ fun JustUsNavShell(
                 }
                 launchSingleTop = true
                 restoreState = true
+            }
+        }
+    }
+
+    val openImportListScreen: () -> Unit = remember(navController, importListViewModel) {
+        {
+            importListViewModel.returnToSourcePicker()
+            navController.navigate(ROUTE_IMPORT) {
+                launchSingleTop = true
             }
         }
     }
@@ -481,6 +707,15 @@ fun JustUsNavShell(
                         onRequestAddPerson = handleRequestAddPerson,
                         onRemoveExtraMember = handleRemoveExtraMember,
                         onCancelPendingRequest = handleCancelPendingRequest,
+                        onAddSoloPerson = handleAddSoloPerson,
+                        onChangeSoloMemberRole = handleChangeSoloMemberRole,
+                        onUpdateSoloInviteRole = handleUpdateSoloInviteRole,
+                        onRevokeSoloInvite = handleRevokeSoloInvite,
+                        onOpenSoloShareSheet = { listId -> soloShareSheetListId = listId },
+                        onOpenImportList = openImportListScreen,
+                        importListViewModel = importListViewModel,
+                        importListsRepository = importListsRepository,
+                        onImportApplied = handleImportApplied,
                         onShowSnackbar = showSnackbar,
                         isRtl = isRtl,
                         reduceMotion = reduceMotion,
@@ -553,6 +788,15 @@ fun JustUsNavShell(
                     onRequestAddPerson = handleRequestAddPerson,
                     onRemoveExtraMember = handleRemoveExtraMember,
                     onCancelPendingRequest = handleCancelPendingRequest,
+                    onAddSoloPerson = handleAddSoloPerson,
+                    onChangeSoloMemberRole = handleChangeSoloMemberRole,
+                    onUpdateSoloInviteRole = handleUpdateSoloInviteRole,
+                    onRevokeSoloInvite = handleRevokeSoloInvite,
+                    onOpenSoloShareSheet = { listId -> soloShareSheetListId = listId },
+                    onOpenImportList = openImportListScreen,
+                    importListViewModel = importListViewModel,
+                    importListsRepository = importListsRepository,
+                    onImportApplied = handleImportApplied,
                     onShowSnackbar = showSnackbar,
                     isRtl = isRtl,
                     reduceMotion = reduceMotion,
@@ -562,6 +806,12 @@ fun JustUsNavShell(
                 )
             }
         }
+
+        // Subtle offline indicator pill (hidden while locked or while a foreground push banner is visible)
+        OfflineStatusPill(
+            isOffline = !isOnline && !isAppLocked && activePushBanner == null,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
 
         // Animated foreground Material 3 notification banner overlay (never shown while locked)
         InAppNotificationBannerOverlay(
@@ -697,6 +947,15 @@ private fun JustUsNavHost(
     onRequestAddPerson: (SharedList, String, () -> Unit) -> Unit,
     onRemoveExtraMember: (SharedList, ExtraMemberSummary) -> Unit,
     onCancelPendingRequest: (String) -> Unit,
+    onAddSoloPerson: (SharedList, String, MemberRole, () -> Unit) -> Unit,
+    onChangeSoloMemberRole: (SharedList, ExtraMemberSummary, MemberRole) -> Unit,
+    onUpdateSoloInviteRole: (String, ListInvite, MemberRole) -> Unit,
+    onRevokeSoloInvite: (String, ListInvite) -> Unit,
+    onOpenSoloShareSheet: (String) -> Unit,
+    onOpenImportList: () -> Unit,
+    importListViewModel: ImportListViewModel,
+    importListsRepository: ListsRepository,
+    onImportApplied: (AppliedImportReceipt) -> Unit,
     onShowSnackbar: (String) -> Unit,
     isRtl: Boolean,
     reduceMotion: Boolean,
@@ -715,7 +974,7 @@ private fun JustUsNavHost(
             if (toRoute == ROUTE_LIST_DETAIL) {
                 JustUsMotion.containerTransformEnter(reduceMotion = reduceMotion)
             } else {
-                val forward = if (toRoute == ROUTE_REQUESTS) {
+                val forward = if (toRoute == ROUTE_REQUESTS || toRoute == ROUTE_IMPORT) {
                     true
                 } else {
                     TopLevelDestination.indexOfRoute(toRoute) >= TopLevelDestination.indexOfRoute(fromRoute)
@@ -733,7 +992,7 @@ private fun JustUsNavHost(
             if (toRoute == ROUTE_LIST_DETAIL) {
                 JustUsMotion.fadeThroughExit(reduceMotion = reduceMotion)
             } else {
-                val forward = if (toRoute == ROUTE_REQUESTS) {
+                val forward = if (toRoute == ROUTE_REQUESTS || toRoute == ROUTE_IMPORT) {
                     true
                 } else {
                     TopLevelDestination.indexOfRoute(toRoute) >= TopLevelDestination.indexOfRoute(fromRoute)
@@ -831,6 +1090,11 @@ private fun JustUsNavHost(
                 onShareList = { list ->
                     if (list.isPrivate) {
                         onShowSnackbar(localizedContext.getString(R.string.share_unavailable_snackbar))
+                    } else if (sessionData.profile.isSoloMode() &&
+                        list.isSoloList() &&
+                        list.ownerUid == sessionData.profile.uid
+                    ) {
+                        onOpenSoloShareSheet(list.id)
                     } else {
                         listsViewModel.ensureShareLinkMetadata(list)
                         JustUsShareLinks.shareListViaSystemSheet(
@@ -844,16 +1108,29 @@ private fun JustUsNavHost(
                 pendingRequestsByListId = approvalsUiState.pendingCountByListId,
                 onOpenRequests = { navController.navigate(ROUTE_REQUESTS) },
                 hidePrivatePreviews = preferences.requireAuthForPrivateLists,
+                onOpenImportList = onOpenImportList,
+            )
+        }
+        composable(route = ROUTE_IMPORT) {
+            ImportListScreen(
+                viewModel = importListViewModel,
+                sessionData = sessionData,
+                visibleLists = visibleLists,
+                listItemsMap = listItemsMap,
+                listsRepository = importListsRepository,
+                onClose = { navController.popBackStack() },
+                onImportApplied = onImportApplied,
             )
         }
         composable(route = ROUTE_REQUESTS) {
             RequestsScreen(
                 uiState = approvalsUiState,
                 onBack = { navController.popBackStack() },
-                onApprove = { approval ->
+                onApprove = { approval, grantedRole ->
                     approvalsViewModel.approveRequest(
                         approval = approval,
                         approver = sessionData.profile,
+                        grantedRole = grantedRole,
                         onSuccess = { fullyApproved ->
                             val msg = if (fullyApproved) {
                                 localizedContext.getString(
@@ -951,6 +1228,13 @@ private fun JustUsNavHost(
                 onRequestAddPerson = onRequestAddPerson,
                 onRemoveExtraMember = onRemoveExtraMember,
                 onCancelPendingRequest = onCancelPendingRequest,
+                validateSoloAddEmail = { list, email, pendingInvites ->
+                    approvalsViewModel.validateAddPersonEmail(email, list, sessionData.couple, pendingInvites)
+                },
+                onAddSoloPerson = onAddSoloPerson,
+                onChangeSoloMemberRole = onChangeSoloMemberRole,
+                onUpdateSoloInviteRole = onUpdateSoloInviteRole,
+                onRevokeSoloInvite = onRevokeSoloInvite,
                 remindersViewModel = remindersViewModel,
                 initialItemId = initialItemId,
                 appLockViewModel = appLockViewModel,
@@ -981,11 +1265,21 @@ private fun JustUsNavHost(
                 listItemsMap = listItemsMap,
                 categories = categories,
                 autoExpandUpdatesNonce = autoExpandUpdatesNonce,
+                isSavingMode = actionState.isSavingMode,
+                onSwitchAppMode = { targetMode ->
+                    settingsViewModel.setCachedAppMode(targetMode)
+                    sessionViewModel.switchAppMode(
+                        targetMode = targetMode,
+                        currentLists = visibleLists,
+                        onNeedPartnerPairing = sessionViewModel::openInviteSheet,
+                    )
+                },
                 onUserColorSelected = sessionViewModel::updateUserColor,
                 onOpenInviteSheet = sessionViewModel::openInviteSheet,
                 onUpdateNotificationPrefs = remindersViewModel::updateNotificationPrefsInline,
                 onHideNotificationContentSynced = remindersViewModel::syncHideNotificationContent,
                 onOpenCategoryManager = listsViewModel::openCategorySheet,
+                onOpenImportList = onOpenImportList,
                 onSignOut = onSignOut,
             )
         }

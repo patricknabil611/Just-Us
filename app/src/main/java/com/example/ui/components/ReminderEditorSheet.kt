@@ -108,6 +108,7 @@ fun ReminderEditorSheet(
         channel: ReminderChannel,
         snoozeMinutes: Int,
     ) -> Unit,
+    isSoloMode: Boolean = false,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val partnerPalette = LocalPartnerColors.current
@@ -139,11 +140,16 @@ fun ReminderEditorSheet(
     var repeatUntilMillis by remember(existingReminder?.id) {
         mutableStateOf(existingReminder?.repeatUntil?.toDate()?.time)
     }
-    var notifyUids by remember(existingReminder?.id) {
+    var notifyUids by remember(existingReminder?.id, isSoloMode) {
         mutableStateOf(
             existingReminder?.notifyUids?.takeIf { it.isNotEmpty() }
-                ?: memberOptions.filter { it.isMe || it.isPartner }.map { it.uid }
-                    .ifEmpty { memberOptions.take(1).map { it.uid } },
+                ?: if (isSoloMode) {
+                    memberOptions.filter { it.isMe }.map { it.uid }
+                        .ifEmpty { memberOptions.take(1).map { it.uid } }
+                } else {
+                    memberOptions.filter { it.isMe || it.isPartner }.map { it.uid }
+                        .ifEmpty { memberOptions.take(1).map { it.uid } }
+                },
         )
     }
     var channel by remember(existingReminder?.id) {

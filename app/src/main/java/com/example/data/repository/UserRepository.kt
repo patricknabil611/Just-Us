@@ -217,6 +217,31 @@ class UserRepository(
         }
     }
 
+    /**
+     * Persists the user's chosen operating mode ("partner" | "solo") at /users/{uid}.mode.
+     */
+    suspend fun updateAppMode(mode: com.example.data.model.AppMode): Result<Unit> {
+        var path = COLLECTION_USERS
+        return try {
+            val uid = requireUserId()
+            path = "$COLLECTION_USERS/$uid"
+            db.collection(COLLECTION_USERS).document(uid)
+                .update(
+                    mapOf(
+                        "mode" to mode.wireValue,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     companion object {
         const val COLLECTION_USERS = "users"
     }

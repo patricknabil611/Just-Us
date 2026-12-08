@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -44,6 +45,14 @@ sealed interface AppDeepLinkTarget {
 
     @Immutable
     data class OpenUpdates(
+        override val eventId: Long = System.nanoTime(),
+    ) : AppDeepLinkTarget
+
+    @Immutable
+    data class ImportContent(
+        val sharedText: String? = null,
+        val sharedSubject: String? = null,
+        val sharedUris: List<Uri> = emptyList(),
         override val eventId: Long = System.nanoTime(),
     ) : AppDeepLinkTarget
 }
@@ -193,6 +202,52 @@ class MainActivity : FragmentActivity() {
             return AppDeepLinkTarget.OpenUpdates()
         }
 
+        // 3. Android Share target (Google Keep, Samsung Notes, Google Docs, or file share -> Just Us)
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.takeIf { it.isNotBlank() }
+                ?: intent.getStringExtra(Intent.EXTRA_TITLE)?.takeIf { it.isNotBlank() }
+            val textParts = buildList {
+                intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }?.let(::add)
+                if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+                    intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT)?.forEach { cs ->
+                        cs?.toString()?.takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                }
+            }
+            val sharedText = textParts.distinct().joinToString("\n\n").takeIf { it.isNotBlank() }
+            val sharedUris = extractSharedStreamUris(intent)
+            if (sharedText != null || sharedUris.isNotEmpty()) {
+                return AppDeepLinkTarget.ImportContent(
+                    sharedText = sharedText,
+                    sharedSubject = subject,
+                    sharedUris = sharedUris,
+                )
+            }
+        }
+
         return null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractSharedStreamUris(intent: Intent): List<Uri> {
+        return when (intent.action) {
+            Intent.ACTION_SEND -> {
+                val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                listOfNotNull(uri)
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                }
+                list.orEmpty().filterNotNull()
+            }
+            else -> emptyList()
+        }
     }
 }

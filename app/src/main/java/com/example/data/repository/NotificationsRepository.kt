@@ -99,8 +99,8 @@ class NotificationsRepository(
 
     suspend fun createNotification(
         type: NotificationType,
-        coupleId: String,
-        listId: String,
+        coupleId: String? = null,
+        listId: String? = null,
         listTitle: String,
         actorUid: String,
         actorName: String,
@@ -110,6 +110,7 @@ class NotificationsRepository(
         targetEmail: String? = null,
         itemId: String? = null,
         itemTitle: String? = null,
+        memberRole: com.example.data.model.MemberRole? = null,
     ): Result<String> {
         var path = COLLECTION_NOTIFICATIONS
         return try {
@@ -117,8 +118,6 @@ class NotificationsRepository(
             path = docRef.path
             val payload = mutableMapOf<String, Any>(
                 "type" to type.wireValue,
-                "coupleId" to coupleId,
-                "listId" to listId,
                 "listTitle" to listTitle.trim().take(100).ifEmpty { "Shared list" },
                 "actorUid" to actorUid,
                 "actorName" to actorName.trim().take(100).ifEmpty { "Partner" },
@@ -126,6 +125,12 @@ class NotificationsRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp(),
             )
+            if (!coupleId.isNullOrBlank()) {
+                payload["coupleId"] = coupleId
+            }
+            if (!listId.isNullOrBlank()) {
+                payload["listId"] = listId
+            }
             if (!approvalId.isNullOrBlank()) {
                 payload["approvalId"] = approvalId
             }
@@ -134,6 +139,9 @@ class NotificationsRepository(
             }
             if (!itemTitle.isNullOrBlank()) {
                 payload["itemTitle"] = itemTitle.trim().take(200)
+            }
+            if (memberRole != null) {
+                payload["memberRole"] = memberRole.wireValue
             }
             if (!recipientUid.isNullOrBlank()) {
                 payload["recipientUid"] = recipientUid
@@ -159,7 +167,8 @@ class NotificationsRepository(
 
     /**
      * Emits real-time activity notifications to all opted-in list/item members (excluding [actorUid])
-     * whenever an item is added, edited, completed, or reassigned.
+     * whenever an item is added, edited, completed, or reassigned. Supports both Partner lists
+     * and Solo lists shared with collaborators.
      */
     suspend fun emitItemActivityNotifications(
         list: com.example.data.model.SharedList,
@@ -170,8 +179,8 @@ class NotificationsRepository(
         actorUid: String,
         actorName: String,
     ) {
-        if (list.isPrivate) return
-        val coupleId = list.coupleId?.takeIf { it.isNotBlank() } ?: return
+        if (list.isPrivate || list.memberUids.size <= 1) return
+        val coupleId = list.coupleId?.takeIf { it.isNotBlank() }
         val listRecipients = if (list.notifyOnActivity) list.activityNotifyUids else emptyList()
         val itemRecipients = if (item?.notifyOnActivity == true) item.activityNotifyUids else emptyList()
         val recipients = (listRecipients + itemRecipients)

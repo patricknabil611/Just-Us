@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,7 +75,7 @@ private data class OnboardingPage(
     val useEmblem: Boolean = false,
 )
 
-private val OnboardingPages = listOf(
+private val PartnerOnboardingPages = listOf(
     OnboardingPage(
         titleRes = R.string.onboarding_page1_title,
         bodyRes = R.string.onboarding_page1_body,
@@ -93,9 +94,28 @@ private val OnboardingPages = listOf(
     ),
 )
 
+private val SoloOnboardingPages = listOf(
+    OnboardingPage(
+        titleRes = R.string.onboarding_solo_page1_title,
+        bodyRes = R.string.onboarding_solo_page1_body,
+        icon = Icons.Rounded.Checklist,
+        useEmblem = true,
+    ),
+    OnboardingPage(
+        titleRes = R.string.onboarding_solo_page2_title,
+        bodyRes = R.string.onboarding_solo_page2_body,
+        icon = Icons.Outlined.Share,
+    ),
+    OnboardingPage(
+        titleRes = R.string.onboarding_solo_page3_title,
+        bodyRes = R.string.onboarding_solo_page3_body,
+        icon = Icons.Outlined.NotificationsActive,
+    ),
+)
+
 /**
  * First-sign-in onboarding flow:
- * 1. Three animated story pages (Shared lists, Private lists, Reminders for both of you)
+ * 1. Three animated story pages adapted to Partner mode or Solo mode,
  *    with an animated pill page indicator.
  * 2. Fixed 12-color user color picker with live avatar & tag chip preview.
  */
@@ -111,7 +131,8 @@ fun OnboardingScreen(
     val reduceMotion = LocalReduceMotion.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
-    val pagerState = rememberPagerState(pageCount = { OnboardingPages.size })
+    val pages = if (userProfile.isSoloMode()) SoloOnboardingPages else PartnerOnboardingPages
+    val pagerState = rememberPagerState(pageCount = { pages.size })
     var showColorStep by remember { mutableStateOf(false) }
     var selectedColor by remember(userProfile.userColorId) {
         mutableStateOf(userProfile.resolvedColorId())
@@ -165,7 +186,7 @@ fun OnboardingScreen(
                             .fillMaxWidth()
                             .testTag("onboarding_pager"),
                     ) { pageIndex ->
-                        val page = OnboardingPages[pageIndex]
+                        val page = pages[pageIndex]
                         OnboardingStoryCard(page = page)
                     }
 
@@ -177,7 +198,7 @@ fun OnboardingScreen(
                             .padding(vertical = 20.dp)
                             .testTag("onboarding_page_indicator"),
                     ) {
-                        repeat(OnboardingPages.size) { index ->
+                        repeat(pages.size) { index ->
                             val isSelected = pagerState.currentPage == index
                             val width by animateDpAsState(
                                 targetValue = if (isSelected) 28.dp else 8.dp,
@@ -240,7 +261,7 @@ fun OnboardingScreen(
 
                         Button(
                             onClick = {
-                                if (pagerState.currentPage < OnboardingPages.lastIndex) {
+                                if (pagerState.currentPage < pages.lastIndex) {
                                     scope.launch {
                                         if (reduceMotion) {
                                             pagerState.scrollToPage(pagerState.currentPage + 1)

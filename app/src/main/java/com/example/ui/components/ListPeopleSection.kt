@@ -48,6 +48,8 @@ import com.example.R
 import com.example.data.model.CollaboratorApproval
 import com.example.data.model.Couple
 import com.example.data.model.ExtraMemberSummary
+import com.example.data.model.ListInvite
+import com.example.data.model.MemberRole
 import com.example.data.model.SharedList
 import com.example.data.model.UserProfile
 import com.example.ui.screens.requests.AddPersonValidationError
@@ -55,10 +57,10 @@ import com.example.ui.theme.PartnerColorId
 
 /**
  * "People" section embedded inside a list's settings sheet.
- * - Shows both partners and any approved extra collaborators.
- * - Allows either partner to immediately remove an extra collaborator (no approval needed).
- * - "Add person" creates a two-sided approval request for SHARED lists; strictly disabled with
- *   a clear explanation on Private lists (or before partner pairing).
+ * - Partner-shared lists (coupleId != null): always enforce two-sided partner approval to add extra
+ *   collaborators, even if the owner later switched to Solo mode.
+ * - Solo lists (coupleId == null) owned by a Solo mode user: allow instant "Add person" with
+ *   Can edit / Can view role selection, live role changes, and pending sign-in invites.
  */
 @Composable
 fun ListPeopleSection(
@@ -73,12 +75,25 @@ fun ListPeopleSection(
     onRemoveExtraMember: (member: ExtraMemberSummary) -> Unit,
     onCancelPendingRequest: (approvalId: String) -> Unit,
     modifier: Modifier = Modifier,
+    soloInvites: List<ListInvite> = emptyList(),
+    onAddSoloPerson: ((email: String, role: MemberRole, onSuccess: () -> Unit) -> Unit)? = null,
+    onChangeSoloMemberRole: ((member: ExtraMemberSummary, newRole: MemberRole) -> Unit)? = null,
+    onUpdateSoloInviteRole: ((invite: ListInvite, newRole: MemberRole) -> Unit)? = null,
+    onRevokeSoloInvite: ((invite: ListInvite) -> Unit)? = null,
 ) {
     var showAddPersonDialog by remember { mutableStateOf(false) }
     var memberPendingRemoval by remember { mutableStateOf<ExtraMemberSummary?>(null) }
 
-    val canAddPeople = !isPrivateEffective && couple != null && !isMutatingPeople
-    val extraMembers = remember(list.extraMemberUids, list.extraMemberProfiles) {
+    val isSoloInstantShare = list.isSoloList() &&
+        list.ownerUid == currentUser.uid &&
+        currentUser.isSoloMode() &&
+        onAddSoloPerson != null
+    val canAddPeople = if (isSoloInstantShare) {
+        !isPrivateEffective && !isMutatingPeople
+    } else {
+        !isPrivateEffective && couple != null && !isMutatingPeople
+    }
+    val extraMembers = remember(list.extraMemberUids, list.extraMemberProfiles, list.memberRoles) {
         list.resolvedExtraMembers()
     }
     val partner = remember(couple, currentUser.uid) { couple?.otherPartner(currentUser.uid) }
@@ -118,18 +133,31 @@ fun ListPeopleSection(
         )
     }
 
-    // Add person dialog (enters Google email -> creates /approvals/{id})
+    // Add person dialog: instant role-based add for Solo lists, or two-sided approval for Partner lists
     if (showAddPersonDialog) {
-        AddPersonDialog(
-            isSubmitting = isMutatingPeople,
-            validateEmail = validateEmail,
-            onDismiss = { if (!isMutatingPeople) showAddPersonDialog = false },
-            onSubmit = { email ->
-                onRequestAddPerson(email) {
-                    showAddPersonDialog = false
-                }
-            },
-        )
+        if (isSoloInstantShare && onAddSoloPerson != null) {
+            SoloAddPersonDialog(
+                isSubmitting = isMutatingPeople,
+                validateEmail = validateEmail,
+                onDismiss = { if (!isMutatingPeople) showAddPersonDialog = false },
+                onSubmit = { email, role ->
+                    onAddSoloPerson(email, role) {
+                        showAddPersonDialog = false
+                    }
+                },
+            )
+        } else {
+            AddPersonDialog(
+                isSubmitting = isMutatingPeople,
+                validateEmail = validateEmail,
+                onDismiss = { if (!isMutatingPeople) showAddPersonDialog = false },
+                onSubmit = { email ->
+                    onRequestAddPerson(email) {
+                        showAddPersonDialog = false
+                    }
+                },
+            )
+        }
     }
 
     Surface(
@@ -172,9 +200,12 @@ fun ListPeopleSection(
                 }
             }
 
-            // Explanation banner when disabled (Private or Unpaired) or two-sided approval info
+            // Explanation banner when disabled (Private or Unpaired), Solo instant share, or two-sided approval
             val helperText = when {
                 isPrivateEffective -> stringResource(R.string.list_people_private_disabled_hint)
+                isSoloInstantShare -> stringResource(R.string.list_people_solo_instant_note)
+                !list.isSoloList() && currentUser.isSoloMode() ->
+                    stringResource(R.string.list_people_partner_list_approval_still_required)
                 couple == null -> stringResource(R.string.list_people_unpaired_disabled_hint)
                 else -> stringResource(R.string.list_people_two_sided_note)
             }
@@ -233,8 +264,8 @@ fun ListPeopleSection(
                 ),
             )
 
-            // Partner 2 (shown whenever list is shared & paired)
-            if (!isPrivateEffective && partner != null) {
+            // Partner 2 (shown whenever list is a couple list, shared & paired)
+            if (!isPrivateEffective && !list.isSoloList() && partner != null) {
                 PersonRowItem(
                     name = partner.displayName.ifBlank { partner.firstName },
                     email = partner.email,
@@ -250,7 +281,7 @@ fun ListPeopleSection(
                 )
             }
 
-            // Extra collaborators with immediate Remove action (either partner, no approval needed)
+            // Extra collaborators with role management (Solo owner) or immediate Remove action
             AnimatedVisibility(visible = !isPrivateEffective && extraMembers.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
@@ -260,28 +291,69 @@ fun ListPeopleSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     extraMembers.forEach { member ->
-                        PersonRowItem(
-                            name = member.displayName,
-                            email = member.email,
-                            photoUrl = member.photoUrl,
-                            colorId = member.resolvedColorId(),
-                            roleBadge = stringResource(R.string.list_people_role_collaborator),
-                            trailingAction = {
-                                IconButton(
-                                    onClick = { memberPendingRemoval = member },
-                                    enabled = !isMutatingPeople,
-                                    modifier = Modifier.testTag("remove_collaborator_${member.uid}"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.PersonRemove,
-                                        contentDescription = stringResource(
-                                            R.string.cd_remove_collaborator,
-                                            member.displayName,
-                                        ),
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            },
+                        if (isSoloInstantShare && onChangeSoloMemberRole != null) {
+                            SoloMemberManagementRow(
+                                member = member,
+                                enabled = !isMutatingPeople,
+                                onToggleRole = { nextRole -> onChangeSoloMemberRole(member, nextRole) },
+                                onRemove = { memberPendingRemoval = member },
+                            )
+                        } else {
+                            PersonRowItem(
+                                name = member.displayName,
+                                email = member.email,
+                                photoUrl = member.photoUrl,
+                                colorId = member.resolvedColorId(),
+                                roleBadge = stringResource(
+                                    if (member.role == MemberRole.VIEWER) {
+                                        R.string.member_role_can_view
+                                    } else {
+                                        R.string.list_people_role_collaborator
+                                    },
+                                ),
+                                trailingAction = {
+                                    IconButton(
+                                        onClick = { memberPendingRemoval = member },
+                                        enabled = !isMutatingPeople,
+                                        modifier = Modifier.testTag("remove_collaborator_${member.uid}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.PersonRemove,
+                                            contentDescription = stringResource(
+                                                R.string.cd_remove_collaborator,
+                                                member.displayName,
+                                            ),
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Pending sign-in invites for Solo lists
+            AnimatedVisibility(
+                visible = !isPrivateEffective &&
+                    isSoloInstantShare &&
+                    soloInvites.isNotEmpty() &&
+                    onUpdateSoloInviteRole != null &&
+                    onRevokeSoloInvite != null,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                    Text(
+                        text = stringResource(R.string.solo_share_pending_invites_header),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    soloInvites.forEach { invite ->
+                        SoloPendingInviteRow(
+                            invite = invite,
+                            enabled = !isMutatingPeople,
+                            onToggleRole = { nextRole -> onUpdateSoloInviteRole?.invoke(invite, nextRole) },
+                            onRevoke = { onRevokeSoloInvite?.invoke(invite) },
                         )
                     }
                 }
@@ -487,6 +559,99 @@ private fun AddPersonDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                 }
                 Text(text = stringResource(R.string.list_people_send_request))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isSubmitting,
+            ) {
+                Text(text = stringResource(R.string.settings_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun SoloAddPersonDialog(
+    isSubmitting: Boolean,
+    validateEmail: (String) -> AddPersonValidationError?,
+    onDismiss: () -> Unit,
+    onSubmit: (String, MemberRole) -> Unit,
+) {
+    var email by remember { mutableStateOf("") }
+    var selectedRole by remember { mutableStateOf(MemberRole.EDITOR) }
+    var validationError by remember { mutableStateOf<AddPersonValidationError?>(null) }
+
+    val errorText = when (validationError) {
+        AddPersonValidationError.InvalidEmail -> stringResource(R.string.list_people_error_invalid_email)
+        AddPersonValidationError.AlreadyPartner -> stringResource(R.string.list_people_error_already_partner)
+        AddPersonValidationError.AlreadyMember -> stringResource(R.string.list_people_error_already_member)
+        AddPersonValidationError.DuplicatePending -> stringResource(R.string.list_people_error_duplicate_pending)
+        null -> null
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = MaterialTheme.shapes.extraLarge,
+        title = { Text(text = stringResource(R.string.solo_share_add_person_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = stringResource(R.string.solo_share_add_person_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = {
+                        email = it.take(254)
+                        validationError = null
+                    },
+                    label = { Text(stringResource(R.string.list_people_email_label)) },
+                    placeholder = { Text(stringResource(R.string.list_people_email_placeholder)) },
+                    singleLine = true,
+                    isError = errorText != null,
+                    supportingText = if (errorText != null) {
+                        { Text(errorText) }
+                    } else {
+                        null
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("solo_dialog_add_person_email_input"),
+                )
+                MemberRoleSegmentedSelector(
+                    selectedRole = selectedRole,
+                    enabled = !isSubmitting,
+                    onSelectRole = { selectedRole = it },
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val error = validateEmail(email)
+                    if (error != null) {
+                        validationError = error
+                    } else {
+                        onSubmit(email.trim(), selectedRole)
+                    }
+                },
+                enabled = !isSubmitting,
+                modifier = Modifier.testTag("solo_dialog_add_person_submit"),
+            ) {
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(text = stringResource(R.string.solo_share_add_person_button))
             }
         },
         dismissButton = {

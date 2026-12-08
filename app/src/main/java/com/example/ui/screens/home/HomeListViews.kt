@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Unarchive
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.MoreVert
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -70,6 +72,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.core.ui.JustUsHaptics
 import com.example.data.model.ListItem
 import com.example.data.model.SharedList
 import com.example.ui.components.localizedCategoryLabel
@@ -86,6 +89,7 @@ internal fun HomeListRowCard(
     isSelected: Boolean,
     isSelectionMode: Boolean,
     canManageList: Boolean = true,
+    isViewer: Boolean = false,
     pendingRequestCount: Int = 0,
     onPendingChipClick: () -> Unit = {},
     onClick: () -> Unit,
@@ -227,7 +231,9 @@ internal fun HomeListRowCard(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
-                        if (!canManageList) {
+                        if (isViewer) {
+                            ViewOnlyRolePill()
+                        } else if (!canManageList) {
                             CollaboratorRolePill()
                         } else if (list.extraMemberUids.isNotEmpty()) {
                             ExtraMembersCountPill(count = list.extraMemberUids.size)
@@ -306,6 +312,7 @@ internal fun HomeGridCard(
     isSelected: Boolean,
     isSelectionMode: Boolean,
     canManageList: Boolean = true,
+    isViewer: Boolean = false,
     pendingRequestCount: Int = 0,
     onPendingChipClick: () -> Unit = {},
     onClick: () -> Unit,
@@ -404,15 +411,13 @@ internal fun HomeGridCard(
                             Box {
                                 IconButton(
                                     onClick = { menuExpanded = true },
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .testTag("list_grid_menu_${list.id}"),
+                                    modifier = Modifier.testTag("list_grid_menu_${list.id}"),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.MoreVert,
                                         contentDescription = stringResource(R.string.cd_more_options),
                                         tint = tokens.onContainer,
-                                        modifier = Modifier.size(18.dp),
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                                 ListOverflowMenu(
@@ -448,6 +453,8 @@ internal fun HomeGridCard(
                     count = pendingRequestCount,
                     onClick = onPendingChipClick,
                 )
+            } else if (isViewer) {
+                ViewOnlyRolePill()
             } else if (!canManageList) {
                 CollaboratorRolePill()
             }
@@ -550,6 +557,7 @@ internal fun HomeKeepMasonryCard(
     isSelected: Boolean,
     isSelectionMode: Boolean,
     canManageList: Boolean = true,
+    isViewer: Boolean = false,
     hidePrivatePreview: Boolean = false,
     pendingRequestCount: Int = 0,
     onPendingChipClick: () -> Unit = {},
@@ -650,15 +658,13 @@ internal fun HomeKeepMasonryCard(
                         Box {
                             IconButton(
                                 onClick = { menuExpanded = true },
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .testTag("list_keep_menu_${list.id}"),
+                                modifier = Modifier.testTag("list_keep_menu_${list.id}"),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.MoreVert,
                                     contentDescription = stringResource(R.string.cd_more_options),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                             ListOverflowMenu(
@@ -721,7 +727,7 @@ internal fun HomeKeepMasonryCard(
                                 item = item,
                                 accentColor = tokens.accent,
                                 onAccentColor = tokens.onAccent,
-                                enabled = !isSelectionMode,
+                                enabled = !isSelectionMode && !isViewer,
                                 onToggle = { onToggleItemDone(item) },
                             )
                         }
@@ -743,6 +749,8 @@ internal fun HomeKeepMasonryCard(
                     count = pendingRequestCount,
                     onClick = onPendingChipClick,
                 )
+            } else if (isViewer) {
+                ViewOnlyRolePill()
             } else if (!canManageList) {
                 CollaboratorRolePill()
             }
@@ -855,6 +863,34 @@ internal fun CollaboratorRolePill(modifier: Modifier = Modifier) {
 }
 
 @Composable
+internal fun ViewOnlyRolePill(modifier: Modifier = Modifier) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = modifier.testTag("view_only_role_pill"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Visibility,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(12.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = stringResource(R.string.list_viewer_badge),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ExtraMembersCountPill(count: Int) {
     Surface(
         shape = MaterialTheme.shapes.small,
@@ -889,13 +925,17 @@ private fun KeepPreviewItemRow(
     onToggle: () -> Unit,
 ) {
     val toggleCd = stringResource(R.string.cd_item_checkbox)
+    val view = LocalView.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled, role = Role.Checkbox, onClick = onToggle)
+            .clickable(enabled = enabled, role = Role.Checkbox) {
+                JustUsHaptics.lightTap(view)
+                onToggle()
+            }
             .semantics { contentDescription = toggleCd }
-            .padding(vertical = 2.dp),
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(

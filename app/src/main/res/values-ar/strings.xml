@@ -811,4 +811,256 @@
     <string name="updates_error_signature_mismatch">عدم تطابق التوقيع: تم توقيع هذا الملف بمفتاح keystore مختلف عن النسخة المثبتة. وقّع الإصدارات بنفس المفتاح أو أزل النسخة الحالية أولاً.</string>
     <string name="updates_error_installer_failed">تعذر فتح مُثبّت حزم Android. حاول الضغط على تثبيت مرة أخرى.</string>
     <string name="updates_retry_button">المحاولة مجدداً</string>
+
+    <!-- Offline Indicator -->
+    <string name="offline_status_indicator">غير متصل · ستتزامن تغييراتك تلقائياً</string>
+
+    <!-- Phase 12: Mode Selector & Solo Mode -->
+    <string name="mode_selector_title">كيف ستستخدم Just Us؟</string>
+    <string name="mode_selector_subtitle">يمكنك التبديل في أي وقت من الإعدادات دون فقدان أي قائمة.</string>
+    <string name="mode_selector_continue">متابعة</string>
+    <string name="mode_selector_saving">جارٍ الحفظ…</string>
+    <string name="mode_partner_title">وضع الشريكين</string>
+    <string name="mode_partner_description">قوائم مع شريكك. مشتركة افتراضياً وخاصة وقتما تشاء.</string>
+    <string name="mode_solo_title">الوضع الفردي</string>
+    <string name="mode_solo_description">قوائمك الخاصة. شارك أي قائمة مع أي شخص فوراً.</string>
+
+    <string name="mode_switch_sheet_title">وضع التطبيق</string>
+    <string name="mode_switch_sheet_subtitle">اختر كيف تريد استخدام Just Us. لن يتم حذف أي قوائم أو عناصر.</string>
+    <string name="mode_switch_action_button">تبديل الوضع</string>
+    <string name="mode_switch_to_solo_dialog_title">التبديل إلى الوضع الفردي؟</string>
+    <string name="mode_switch_to_solo_dialog_body">سيتم إيقاف ربط الشريكين مؤقتاً (دون حذف). ستبقى القوائم المشتركة مع شريكك مشتركة بصلاحية التعديل، وستبقى القوائم الخاصة خاصة. سيتم إشعار شريكك بانتقالك إلى الوضع الفردي.</string>
+    <string name="mode_switch_to_partner_dialog_title">التبديل إلى وضع الشريكين؟</string>
+    <string name="mode_switch_to_partner_dialog_body">بعد ذلك، اربط حسابك مع شريكك عبر بريده في Google. حفاظاً على الخصوصية، ستُضبط قوائمك الحالية على \"خاصة\" حتى تختار مشاركتها. لن يتم حذف أي شيء.</string>
+    <string name="mode_switch_to_partner_already_paired_body">سيستأنف ربط الشريكين فوراً. حفاظاً على الخصوصية، ستُضبط أي قوائم أُنشئت في الوضع الفردي على \"خاصة\" حتى تختار مشاركتها. لن يتم حذف أي شيء.</string>
+    <string name="mode_switched_solo_snackbar">تم التبديل إلى الوضع الفردي</string>
+    <string name="mode_switched_partner_snackbar">تم التبديل إلى وضع الشريكين</string>
+
+    <string name="settings_app_mode_title">وضع التطبيق</string>
+    <string name="settings_app_mode_change">تغيير</string>
+    <string name="settings_solo_mode_status">الوضع الفردي · شارك أي قائمة فوراً</string>
+    <string name="settings_partner_paused_hint">ربط الشريكين متوقف مؤقتاً في الوضع الفردي</string>
+
+    <string name="onboarding_solo_page1_title">قوائمك الخاصة</string>
+    <string name="onboarding_solo_page1_body">نظّم مشترياتك ومشاريعك ورحلاتك ومهامك اليومية في مساحة هادئة بألوانك المفضلة.</string>
+    <string name="onboarding_solo_page2_title">شارك مع أي شخص</string>
+    <string name="onboarding_solo_page2_body">أضف أشخاصاً عبر بريد Google أو أرسل رابطاً في أي وقت، واختر إن كان بإمكانهم التعديل أو العرض فقط.</string>
+    <string name="onboarding_solo_page3_title">تذكيرات لا تفوتك</string>
+    <string name="onboarding_solo_page3_body">اضبط تذكيرات دقيقة لنفسك أو لأي عضو في قائمة مشتركة مع تكرار وتنبيهات عاجلة.</string>
+
+    <string name="member_role_can_edit">يمكنه التعديل</string>
+    <string name="member_role_can_view">للعرض فقط</string>
+
+    <string name="solo_share_sheet_title">مشاركة القائمة</string>
+    <string name="solo_share_add_person_title">إضافة شخص</string>
+    <string name="solo_share_add_person_subtitle">أدخل بريد Google للمشاركة فوراً دون الحاجة لموافقة.</string>
+    <string name="solo_share_add_person_button">إضافة شخص</string>
+    <string name="solo_share_link_title">مشاركة رابط</string>
+    <string name="solo_share_link_subtitle">أرسل عبر واتساب أو أي تطبيق. يمكن للآخرين طلب الوصول منك مباشرة.</string>
+    <string name="solo_share_people_with_access">الأشخاص الذين لديهم وصول</string>
+    <string name="solo_share_pending_invites_header">بانتظار تسجيل الدخول</string>
+    <string name="solo_share_invite_pending_signin">تُفعّل تلقائياً عند تسجيل دخولهم إلى Just Us</string>
+    <string name="solo_share_invite_revoke">إلغاء</string>
+    <string name="solo_share_added_snackbar">تمت المشاركة مع %1$s</string>
+    <string name="solo_share_role_updated_snackbar">تم تحديث صلاحية %1$s</string>
+    <string name="solo_share_invite_revoked_snackbar">تم إلغاء الدعوة</string>
+    <string name="solo_list_joined_snackbar">تمت إضافتك إلى \"%1$s\"</string>
+
+    <string name="list_viewer_readonly_banner">صلاحية عرض فقط · يمكنك رؤية العناصر دون تعديلها</string>
+    <string name="list_role_viewer_pill">عرض فقط</string>
+    <string name="list_role_editor_pill">يمكنه التعديل</string>
+    <string name="no_access_awaiting_owner">بانتظار موافقة %1$s على طلبك.</string>
+    <string name="requests_solo_access_subtitle">طلب %1$s (%2$s) الوصول إلى قائمتك</string>
+    <string name="requests_solo_access_hint">قائمة فردية · موافقتك وحدك مطلوبة</string>
+
+    <string name="notif_member_role_changed_title">تم تحديث صلاحية القائمة</string>
+    <string name="notif_member_role_changed_body">غيّر %1$s صلاحيتك في \"%2$s\" (%3$s).</string>
+    <string name="notif_solo_member_added_title">تمت مشاركة قائمة معك</string>
+    <string name="notif_solo_member_added_body">شارك %1$s قائمة \"%2$s\" معك (%3$s).</string>
+    <string name="notif_solo_access_requested_title">طلب وصول جديد</string>
+    <string name="notif_solo_access_requested_body">طلب %1$s (%2$s) الوصول إلى \"%3$s\".</string>
+    <string name="notif_partner_switched_solo_title">تم تغيير الوضع</string>
+    <string name="notif_partner_switched_solo_body">انتقل %1$s إلى الوضع الفردي. لا تزال قوائمكما المشتركة متاحة.</string>
+
+    <string name="item_editor_view_only_banner">صلاحية عرض فقط · يمكنك رؤية تفاصيل هذا العنصر دون تعديلها.</string>
+    <string name="item_created_by_label">أضافه %1$s</string>
+    <string name="list_people_solo_instant_note">قائمة فردية · أضف أي شخص عبر بريد Google بصلاحية التعديل أو العرض فوراً دون الحاجة لموافقة.</string>
+    <string name="list_people_partner_list_approval_still_required">هذه القائمة مشتركة مع شريكك، لذا تتطلب إضافة أشخاص آخرين موافقة الشريك.</string>
+    <string name="list_viewer_badge">عرض فقط</string>
+    <string name="settings_partner_paused_status">تم إيقاف الاقتران مع %1$s مؤقتاً أثناء استخدامك للوضع الفردي.</string>
+
+    <!-- Import List (Input, Parsing & Temporary Preview) -->
+    <string name="action_cancel">إلغاء</string>
+    <string name="home_fab_import_list">استيراد قائمة</string>
+    <string name="cd_close_fab_menu">إغلاق القائمة</string>
+    <string name="settings_import_list_title">استيراد قائمة</string>
+    <string name="settings_import_list_subtitle">استيراد من Google Keep أو Samsung Notes أو Word أو PDF أو نص أو لصق</string>
+
+    <string name="import_screen_title">استيراد قائمة</string>
+    <string name="import_preview_title">معاينة الاستيراد</string>
+    <string name="import_default_list_title">قائمة مستوردة</string>
+    <string name="import_choose_other_button">اختيار ملف آخر</string>
+
+    <string name="import_pick_files_title">الاستيراد من ملفات</string>
+    <string name="import_pick_files_subtitle">اختر ملفاً أو أكثر من جهازك لتحليلها محلياً على الهاتف.</string>
+    <string name="import_choose_files_button">اختيار ملفات</string>
+    <string name="import_chip_keep">Google Keep (.json, .html)</string>
+    <string name="import_chip_samsung">Samsung Notes (.txt, .docx, .pdf)</string>
+    <string name="import_chip_word_docs">Word / Docs (.docx, .md)</string>
+    <string name="import_chip_plain_csv">نص وCSV (.txt, .csv, .html)</string>
+
+    <string name="import_paste_title">لصق نص</string>
+    <string name="import_paste_subtitle">الصق أي قائمة مهام أو نقاط أو أسطر مرقّمة أو ملاحظات من تطبيق آخر.</string>
+    <string name="import_paste_clipboard_button">لصق</string>
+    <string name="import_paste_list_title_label">عنوان القائمة (اختياري)</string>
+    <string name="import_paste_text_label">عناصر القائمة أو الملاحظات</string>
+    <string name="import_paste_text_placeholder">- حليب\n- خبز غداً\n[x] بيض ١٢/١٢</string>
+    <string name="import_parse_text_button">معاينة القائمة المحللة</string>
+    <string name="import_share_tip">تلميح: يمكنك أيضاً استخدام \"مشاركة\" من Google Keep أو Samsung Notes أو مستندات Google واختيار Just Us للاستيراد مباشرة.</string>
+
+    <string name="import_parsing_files_progress">جارٍ قراءة الملف %1$d من %2$d…</string>
+    <string name="import_parsing_single">جارٍ تحليل المحتوى…</string>
+
+    <string name="import_preview_summary">تم العثور على %1$d قائمة · %2$d عنصر</string>
+    <string name="import_preview_no_save_notice">معاينة مؤقتة فقط — لم يتم حفظ أي شيء بعد. اضغط على إلغاء للإغلاق.</string>
+    <string name="import_skipped_files_header">تم تخطي %1$d ملف(ات)</string>
+    <string name="import_preview_item_count">%1$d عنصر</string>
+    <string name="import_item_checked_cd">عنصر مكتمل</string>
+    <string name="import_item_unchecked_cd">عنصر غير مكتمل</string>
+    <string name="import_suggested_date_label">التاريخ المقترح: %1$s</string>
+
+    <string name="import_error_title">تعذر استيراد المحتوى</string>
+    <string name="import_try_again_button">المحاولة مجدداً</string>
+    <string name="import_error_unsupported">صيغة هذا الملف غير مدعومة. جرّب .json أو .html أو .docx أو .pdf أو .txt أو .md أو .csv.</string>
+    <string name="import_error_empty">لم يتم العثور على عناصر قائمة أو نص قابل للقراءة في هذا الملف.</string>
+    <string name="import_error_corrupted">يبدو أن هذا الملف تالف أو تعذر فك ترميزه.</string>
+    <string name="import_error_pdf_image_only">لا يحتوي ملف PDF هذا على نص قابل للتحديد (يبدو أنه صور ممسوحة ضوئياً). صدّره كنص أو ملف .docx بدلاً من ذلك.</string>
+    <string name="import_error_too_large">حجم هذا الملف كبير جداً للتحليل على الجهاز (الحد الأقصى 20 ميجابايت).</string>
+    <string name="import_error_unreadable">تعذرت قراءة هذا الملف. تأكد من تنزيله على جهازك ثم حاول مجدداً.</string>
+
+    <string name="import_format_keep_json">Google Keep JSON</string>
+    <string name="import_format_keep_html">Google Keep HTML</string>
+    <string name="import_format_docx">مستند Word (.docx)</string>
+    <string name="import_format_pdf">نص PDF</string>
+    <string name="import_format_markdown">Markdown</string>
+    <string name="import_format_csv">CSV</string>
+    <string name="import_format_html">HTML</string>
+    <string name="import_format_text">نص عادي</string>
+    <string name="import_format_shared">نص مشارَك</string>
+    <string name="import_format_pasted">نص ملصق</string>
+    <string name="import_format_unsupported">غير مدعوم</string>
+
+    <!-- Import Review Screen -->
+    <string name="import_review_title">مراجعة الاستيراد</string>
+    <string name="import_review_parse_button">مراجعة القائمة المستوردة</string>
+    <string name="import_review_dest_new_list">قائمة جديدة</string>
+    <string name="import_review_dest_existing_list">إضافة لقائمة حالية</string>
+    <string name="import_review_list_name_label">اسم القائمة</string>
+    <string name="import_review_pick_existing_list_title">اختر قائمة حالية</string>
+    <string name="import_review_duplicates_found_notice">تم إلغاء تحديد %1$d عنصر مكرر موجود بالفعل في هذه القائمة افتراضياً.</string>
+    <string name="import_review_private_toggle_title">قائمة خاصة</string>
+    <string name="import_review_private_on_subtitle">مرئية لك وحدك</string>
+    <string name="import_review_private_off_partner_subtitle">مشتركة مع شريكك</string>
+    <string name="import_review_private_off_solo_subtitle">قائمتك · يمكن مشاركتها في أي وقت</string>
+    <string name="import_review_user_tag_header">الوسم المطبّق</string>
+    <string name="import_review_tag_me">أنا (%1$s)</string>
+    <string name="import_review_tag_me_short">أنا</string>
+    <string name="import_review_tag_partner_short">الشريك</string>
+    <string name="import_review_tag_both">كلانا</string>
+    <string name="import_review_tag_none">بدون وسم</string>
+    <string name="import_review_tag_none_short">وسم</string>
+
+    <string name="import_review_action_select_all">تحديد الكل</string>
+    <string name="import_review_action_select_none">إلغاء الكل</string>
+    <string name="import_review_action_merge">دمج</string>
+    <string name="import_review_action_split">تقسيم بالأسطر</string>
+    <string name="import_review_action_add_item">إضافة عنصر</string>
+    <string name="import_review_action_set_date">تعيين تاريخ</string>
+    <string name="import_review_action_set_tag">تعيين وسم</string>
+
+    <string name="import_review_item_placeholder">نص العنصر…</string>
+    <string name="import_review_duplicate_badge">مكرر</string>
+    <string name="import_review_date_chip">تاريخ</string>
+    <string name="import_review_clear_date">مسح</string>
+    <string name="import_review_done_on">مكتمل</string>
+    <string name="import_review_done_off">قيد التنفيذ</string>
+    <string name="import_review_delete_item_cd">حذف العنصر</string>
+    <string name="import_review_no_items_title">لا توجد عناصر متبقية في هذه القائمة</string>
+
+    <string name="import_review_add_item_dialog_title">إضافة عنصر</string>
+    <string name="import_review_add_item_field_label">نص العنصر</string>
+    <string name="import_review_split_dialog_title">تقسيم العنصر بالأسطر</string>
+    <string name="import_review_split_dialog_hint">ضع كل عنصر في سطر منفصل لتقسيمه إلى صفوف مستقلة.</string>
+    <string name="import_review_split_confirm">تقسيم إلى %1$d</string>
+    <string name="import_review_bulk_tag_dialog_title">تعيين وسم لـ %1$d عنصر محدد</string>
+
+    <string name="import_review_summary_bar">سيتم استيراد %1$d من %2$d عنصر</string>
+    <string name="import_review_summary_all_lists">الإجمالي %1$d عبر %2$d قوائم</string>
+    <string name="import_review_apply_button">تطبيق الاستيراد</string>
+    <string name="import_review_applying">جارٍ الاستيراد…</string>
+    <string name="import_review_discard_title">تجاهل تعديلات الاستيراد؟</string>
+    <string name="import_review_discard_body">لديك تعديلات غير محفوظة في مراجعة الاستيراد. الخروج الآن سيتجاهلها ولن يتم استيراد أي شيء.</string>
+    <string name="import_review_discard_confirm">تجاهل</string>
+    <string name="import_review_discard_keep">متابعة التعديل</string>
+    <string name="import_applied_snackbar">تم استيراد %1$d عنصر</string>
+    <string name="import_applied_snackbar_one">تم استيراد عنصر واحد</string>
+    <string name="import_undone_snackbar">تم التراجع عن الاستيراد</string>
+    <string name="import_undo_failed_snackbar">تعذر التراجع عن الاستيراد. يرجى المحاولة مجدداً.</string>
+
+    <!-- Tonal Notes List Screen -->
+    <string name="tonal_filter_all">الكل</string>
+    <string name="tonal_filter_you">أنت</string>
+    <string name="tonal_filter_partner">الشريك</string>
+    <string name="tonal_filter_done">المكتملة</string>
+
+    <string name="tonal_sort_manual">يدوي</string>
+    <string name="tonal_sort_by_date">حسب التاريخ</string>
+    <string name="tonal_sort_by_person">حسب الشخص</string>
+    <string name="tonal_sort_unchecked_first">غير المكتملة أولاً</string>
+    <string name="tonal_sort_dialog_title">ترتيب العناصر</string>
+
+    <string name="tonal_menu_uncheck_all">إلغاء تحديد الكل</string>
+    <string name="tonal_menu_delete_completed">حذف المكتملة</string>
+    <string name="tonal_menu_sort">ترتيب</string>
+    <string name="tonal_menu_share_list">مشاركة القائمة</string>
+
+    <string name="tonal_cd_edit_list_title">تعديل عنوان القائمة</string>
+    <string name="tonal_list_title_placeholder">قائمة بدون عنوان</string>
+    <string name="tonal_summary_line">%1$d عنصر · %2$d مكتمل</string>
+    <string name="tonal_cd_progress_ring">اكتمل %1$d من %2$d عنصر</string>
+
+    <string name="tonal_item_placeholder">اكتب عنصراً…</string>
+    <string name="tonal_cd_has_reminder">يحتوي على تذكير</string>
+    <string name="tonal_cd_assigned_you">مخصص لك</string>
+    <string name="tonal_cd_assigned_partner">مخصص لشريكك</string>
+    <string name="tonal_cd_assigned_both">مخصص لكليكما</string>
+
+    <string name="tonal_add_item_row">إضافة عنصر</string>
+    <string name="tonal_add_item_placeholder">عنصر جديد…</string>
+    <string name="tonal_completed_items_header">%1$d عناصر مكتملة</string>
+
+    <string name="tonal_toolbar_cd_reminder">إضافة تذكير</string>
+    <string name="tonal_toolbar_cd_date">تعيين تاريخ</string>
+    <string name="tonal_toolbar_cd_assign">تخصيص لشخص</string>
+    <string name="tonal_toolbar_cd_indent">تحويل لعنصر فرعي</string>
+    <string name="tonal_toolbar_cd_outdent">إلغاء الإزاحة</string>
+    <string name="tonal_toolbar_cd_undo">تراجع عن التعديل</string>
+
+    <string name="tonal_assign_none">غير مخصص</string>
+    <string name="tonal_date_apply">تطبيق</string>
+    <string name="tonal_date_clear">مسح التاريخ</string>
+
+    <string name="tonal_empty_title">أضف أول عنصر لك</string>
+    <string name="tonal_filter_empty_you">لا توجد عناصر مخصصة لك بعد</string>
+    <string name="tonal_filter_empty_partner">لا توجد عناصر مخصصة لشريكك بعد</string>
+    <string name="tonal_filter_empty_done">لا توجد عناصر مكتملة بعد</string>
+
+    <string name="tonal_all_subitems_done_prompt">اكتملت جميع العناصر الفرعية</string>
+    <string name="tonal_mark_parent_done_action">تحديد كمكتمل</string>
+
+    <string name="tonal_uncheck_all_done">تم إلغاء تحديد جميع العناصر المكتملة</string>
+    <string name="tonal_delete_completed_title">حذف العناصر المكتملة؟</string>
+    <string name="tonal_delete_completed_message">سيتم حذف %1$d عنصر مكتمل نهائياً من هذه القائمة.</string>
+    <string name="tonal_delete_completed_confirm">حذف</string>
+    <string name="tonal_delete_completed_done">تم حذف %1$d عنصر مكتمل</string>
 </resources>

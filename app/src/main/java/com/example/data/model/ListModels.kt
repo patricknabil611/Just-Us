@@ -12,6 +12,44 @@ import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.ServerTimestamp
 
 /**
+ * Permission role for extra collaborators stored in /lists/{listId}.memberRoles map.
+ * Wire values strictly match firestore.rules ("editor" | "viewer").
+ */
+enum class MemberRole(
+    val wireValue: String,
+    @StringRes val labelRes: Int,
+) {
+    EDITOR("editor", R.string.member_role_can_edit),
+    VIEWER("viewer", R.string.member_role_can_view),
+    ;
+
+    companion object {
+        fun fromWire(value: String?): MemberRole {
+            return entries.firstOrNull { it.wireValue.equals(value?.trim(), ignoreCase = true) }
+                ?: EDITOR
+        }
+    }
+}
+
+/**
+ * Resolved effective access role for a specific user on a list.
+ */
+enum class ListAccessRole {
+    OWNER,
+    PARTNER,
+    EDITOR,
+    VIEWER,
+    NONE,
+    ;
+
+    val canEditItems: Boolean
+        get() = this == OWNER || this == PARTNER || this == EDITOR
+
+    val canManageSettings: Boolean
+        get() = this == OWNER || this == PARTNER
+}
+
+/**
  * Priority level for checklist items, serialized with exact Firestore strings:
  * "none", "low", "med", "high".
  */
@@ -53,7 +91,9 @@ data class SharedList(
     val memberUids: List<String> = emptyList(),
     val extraMemberUids: List<String> = emptyList(),
     val extraMemberProfiles: Map<String, Map<String, Any?>> = emptyMap(),
+    val memberRoles: Map<String, String> = emptyMap(),
     val lastJoinedApprovalId: String? = null,
+    val lastJoinedInviteId: String? = null,
     val notifyOnActivity: Boolean = false,
     val activityNotifyUids: List<String> = emptyList(),
     val archived: Boolean = false,
@@ -62,7 +102,13 @@ data class SharedList(
     @ServerTimestamp val updatedAt: Timestamp? = null,
 ) {
     /**
-     * Returns true ONLY if [uid] is one of the two couple partners (or owner of an unpaired/private
+     * Lists created in Solo mode (or prior to partner pairing) have coupleId == null.
+     * Any list with coupleId != null is a Partner-shared list and ALWAYS enforces two-partner approval.
+     */
+    fun isSoloList(): Boolean = coupleId.isNullOrBlank()
+
+    /**
+     * Returns true ONLY if [uid] is one of the two couple partners (or owner of an unpaired/Solo/private
      * list). Extra collaborators always return false so UI mirrors server-side Firestore rules.
      */
     fun isPartnerForUser(uid: String, couple: Couple?): Boolean {
@@ -75,8 +121,37 @@ data class SharedList(
         return ownerUid == uid
     }
 
+    /**
+     * Resolves the caller's effective role on this list, mirroring firestore.rules server-side checks.
+     */
+    fun roleForUser(uid: String, couple: Couple?): ListAccessRole {
+        if (uid.isBlank()) return ListAccessRole.NONE
+        if (ownerUid == uid) return ListAccessRole.OWNER
+        if (isPrivate) return ListAccessRole.NONE
+        if (coupleId != null && couple != null && couple.id == coupleId && uid in couple.memberUids) {
+            return ListAccessRole.PARTNER
+        }
+        if (uid !in memberUids) return ListAccessRole.NONE
+        return when (MemberRole.fromWire(memberRoles[uid])) {
+            MemberRole.VIEWER -> ListAccessRole.VIEWER
+            MemberRole.EDITOR -> ListAccessRole.EDITOR
+        }
+    }
+
+    fun canEditItemsForUser(uid: String, couple: Couple?): Boolean {
+        return roleForUser(uid, couple).canEditItems
+    }
+
+    fun isViewerForUser(uid: String, couple: Couple?): Boolean {
+        return roleForUser(uid, couple) == ListAccessRole.VIEWER
+    }
+
     fun isExtraMember(uid: String, couple: Couple?): Boolean {
         return uid.isNotBlank() && !isPartnerForUser(uid, couple) && uid in memberUids
+    }
+
+    fun roleForExtraMember(memberUid: String): MemberRole {
+        return MemberRole.fromWire(memberRoles[memberUid])
     }
 
     fun resolvedExtraMembers(): List<ExtraMemberSummary> {
@@ -98,8 +173,42 @@ data class SharedList(
                 email = email,
                 photoUrl = photoUrl,
                 colorIdRaw = colorIdRaw,
+                role = roleForExtraMember(memberUid),
             )
         }
+    }
+}
+
+/**
+ * Pending or accepted Solo-mode list invitation stored at /lists/{listId}/invites/{inviteId}.
+ * Activates automatically when the invited Google email signs in (zero approval required).
+ */
+@Keep
+@IgnoreExtraProperties
+@Immutable
+data class ListInvite(
+    @DocumentId val id: String = "",
+    val listId: String = "",
+    val listTitle: String = "",
+    val listIcon: String = "📝",
+    val listColorHex: String = ListColorPresets.DEFAULT_HEX,
+    val ownerUid: String = "",
+    val ownerName: String = "",
+    val email: String = "",
+    val role: String = MemberRole.EDITOR.wireValue,
+    val status: String = STATUS_PENDING,
+    val targetUid: String? = null,
+    val targetDisplayName: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+) {
+    fun resolvedRole(): MemberRole = MemberRole.fromWire(role)
+    fun isPending(): Boolean = status.equals(STATUS_PENDING, ignoreCase = true)
+
+    companion object {
+        const val STATUS_PENDING = "pending"
+        const val STATUS_ACCEPTED = "accepted"
+        const val STATUS_REVOKED = "revoked"
     }
 }
 
@@ -136,7 +245,7 @@ data class ListItem(
 
 /**
  * Firestore document model for /couples/{coupleId}/categories/{categoryId}
- * (and /users/{uid}/categories/{categoryId} before pairing).
+ * (and /users/{uid}/categories/{categoryId} in Solo mode or before pairing).
  */
 @Keep
 @IgnoreExtraProperties

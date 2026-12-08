@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.core.ui.UiState
 import com.example.data.firebase.unwrapFirestoreError
+import com.example.data.model.AppMode
 import com.example.data.model.Couple
 import com.example.data.model.DefaultCategories
 import com.example.data.model.ListCategory
@@ -99,6 +100,7 @@ class ListsViewModel(
     private val actorNameProvider: () -> String = { "" },
 ) : ViewModel() {
 
+    private val activeModeFlow = MutableStateFlow(AppMode.PARTNER)
     private val activeCoupleFlow = MutableStateFlow<Couple?>(null)
     private val _actionState = MutableStateFlow(ListsActionState())
     val actionState: StateFlow<ListsActionState> = _actionState.asStateFlow()
@@ -161,8 +163,12 @@ class ListsViewModel(
             initialValue = emptyMap(),
         )
 
-    val categoriesState: StateFlow<List<ListCategory>> = activeCoupleFlow
-        .map { it?.id }
+    val categoriesState: StateFlow<List<ListCategory>> = combine(
+        activeModeFlow,
+        activeCoupleFlow,
+    ) { mode, couple ->
+        if (mode == AppMode.SOLO) null else couple?.id
+    }
         .distinctUntilChanged()
         .flatMapLatest { coupleId ->
             viewModelScope.launch {
@@ -185,14 +191,30 @@ class ListsViewModel(
             initialValue = DefaultCategories.fallbackList(),
         )
 
+    private fun effectiveCoupleForCurrentMode(): Couple? =
+        if (activeModeFlow.value == AppMode.SOLO) null else activeCoupleFlow.value
+
     /**
-     * Keeps the active Couple in sync with SessionViewModel. When a user pairs,
-     * automatically attaches the coupleId to any existing non-private personal lists.
+     * Keeps the active AppMode and Couple in sync with SessionViewModel.
+     * In Partner mode, when a user pairs, automatically attaches coupleId to any existing
+     * non-private personal lists. In Solo mode, couple sync is paused and partner-only filters reset.
      */
-    fun updateActiveCouple(couple: Couple?) {
+    fun updateSessionContext(mode: AppMode, couple: Couple?) {
         val previousCoupleId = activeCoupleFlow.value?.id
+        val previousMode = activeModeFlow.value
+        activeModeFlow.value = mode
         activeCoupleFlow.value = couple
-        if (couple != null && couple.id != previousCoupleId) {
+
+        if (mode == AppMode.SOLO && previousMode != AppMode.SOLO) {
+            _actionState.update { state ->
+                state.copy(
+                    scopeFilter = if (state.scopeFilter == ListScopeFilter.PRIVATE) ListScopeFilter.ALL else state.scopeFilter,
+                    assigneeFilter = if (state.assigneeFilter == AssigneeFilter.PARTNER) AssigneeFilter.ANY else state.assigneeFilter,
+                )
+            }
+        }
+
+        if (mode == AppMode.PARTNER && couple != null && couple.id != previousCoupleId) {
             val currentLists = (listsState.value as? UiState.Success)?.data.orEmpty()
             if (currentLists.isNotEmpty()) {
                 viewModelScope.launch {
@@ -200,6 +222,10 @@ class ListsViewModel(
                 }
             }
         }
+    }
+
+    fun updateActiveCouple(couple: Couple?) {
+        updateSessionContext(activeModeFlow.value, couple)
     }
 
     // -------------------------------------------------------------------------
@@ -360,6 +386,10 @@ class ListsViewModel(
      */
     fun toggleItemDone(listId: String, item: ListItem) {
         if (listId.isBlank() || item.id.isBlank()) return
+        val existingList = (listsState.value as? UiState.Success)?.data?.firstOrNull { it.id == listId }
+        if (existingList != null && existingList.isViewerForUser(currentUserId, activeCoupleFlow.value)) {
+            return
+        }
         val nextDone = !item.isDone
         viewModelScope.launch {
             val result = listsRepository.toggleItemDone(
@@ -423,15 +453,17 @@ class ListsViewModel(
     ) {
         if (_actionState.value.isSaving) return
         _actionState.update { it.copy(isSaving = true) }
-        val couple = activeCoupleFlow.value
+        val mode = activeModeFlow.value
+        val couple = effectiveCoupleForCurrentMode()
         viewModelScope.launch {
             if (existing == null) {
+                val effectivePrivate = if (mode == AppMode.SOLO) false else isPrivate
                 val result = listsRepository.createList(
                     title = title,
                     icon = icon,
                     colorHex = colorHex,
                     category = category,
-                    isPrivate = isPrivate,
+                    isPrivate = effectivePrivate,
                     couple = couple,
                     notifyOnActivity = notifyOnActivity,
                     activityNotifyUids = activityNotifyUids,
@@ -447,7 +479,7 @@ class ListsViewModel(
                     )
                 }
                 result.getOrNull()?.let { newId ->
-                    if (!isPrivate) {
+                    if (!effectivePrivate) {
                         val ownerName = resolveOwnerFirstName(currentUserId, couple)
                         listsRepository.upsertShareLinkMetadata(
                             list = SharedList(
@@ -462,11 +494,17 @@ class ListsViewModel(
                             ),
                             ownerFirstName = ownerName,
                             couple = couple,
+                            ownerMode = mode,
                         )
                     }
                     onCreated?.invoke(newId)
                 }
             } else {
+                val effectiveCoupleForEdit = if (existing.isSoloList() && mode == AppMode.SOLO) {
+                    null
+                } else {
+                    activeCoupleFlow.value
+                }
                 val result = listsRepository.updateList(
                     existingList = existing,
                     title = title,
@@ -474,7 +512,7 @@ class ListsViewModel(
                     colorHex = colorHex,
                     category = category,
                     isPrivate = isPrivate,
-                    couple = couple,
+                    couple = effectiveCoupleForEdit,
                     notifyOnActivity = notifyOnActivity,
                     activityNotifyUids = activityNotifyUids,
                 )
@@ -483,8 +521,8 @@ class ListsViewModel(
                     if (effectivePrivate) {
                         listsRepository.deleteShareLinkMetadata(existing.id)
                     } else {
-                        val ownerName = resolveOwnerFirstName(existing.ownerUid, couple)
-                        val effectiveCoupleId = couple?.id?.takeIf { it.isNotBlank() } ?: existing.coupleId
+                        val ownerName = resolveOwnerFirstName(existing.ownerUid, effectiveCoupleForEdit)
+                        val effectiveCoupleId = effectiveCoupleForEdit?.id?.takeIf { it.isNotBlank() } ?: existing.coupleId
                         listsRepository.upsertShareLinkMetadata(
                             list = existing.copy(
                                 title = title,
@@ -495,7 +533,8 @@ class ListsViewModel(
                                 coupleId = effectiveCoupleId,
                             ),
                             ownerFirstName = ownerName,
-                            couple = couple,
+                            couple = effectiveCoupleForEdit,
+                            ownerMode = if (effectiveCoupleId == null) AppMode.SOLO else AppMode.PARTNER,
                         )
                     }
                 }
@@ -519,13 +558,14 @@ class ListsViewModel(
      */
     fun ensureShareLinkMetadata(list: SharedList) {
         if (list.isPrivate || list.id.isBlank()) return
-        val couple = activeCoupleFlow.value
+        val couple = if (list.isSoloList()) null else activeCoupleFlow.value
         val ownerName = resolveOwnerFirstName(list.ownerUid, couple)
         viewModelScope.launch {
             listsRepository.upsertShareLinkMetadata(
                 list = list,
                 ownerFirstName = ownerName,
                 couple = couple,
+                ownerMode = if (list.isSoloList()) AppMode.SOLO else AppMode.PARTNER,
             )
         }
     }
@@ -568,7 +608,7 @@ class ListsViewModel(
     }
 
     fun duplicateList(list: SharedList, duplicateSuffix: String) {
-        val couple = activeCoupleFlow.value
+        val couple = effectiveCoupleForCurrentMode()
         viewModelScope.launch {
             val result = listsRepository.duplicateList(list, duplicateSuffix, couple)
             _actionState.update { state ->
@@ -596,7 +636,7 @@ class ListsViewModel(
     }
 
     fun addCategory(name: String, emoji: String, colorHex: String) {
-        val coupleId = activeCoupleFlow.value?.id
+        val coupleId = effectiveCoupleForCurrentMode()?.id
         val nextOrder = (categoriesState.value.maxOfOrNull { it.sortOrder } ?: 0L) + 1L
         viewModelScope.launch {
             val result = categoriesRepository.addCategory(
@@ -613,7 +653,7 @@ class ListsViewModel(
     }
 
     fun updateCategory(categoryId: String, name: String, emoji: String, colorHex: String) {
-        val coupleId = activeCoupleFlow.value?.id
+        val coupleId = effectiveCoupleForCurrentMode()?.id
         viewModelScope.launch {
             val result = categoriesRepository.updateCategory(
                 coupleId = coupleId,
@@ -629,7 +669,7 @@ class ListsViewModel(
     }
 
     fun deleteCategory(categoryId: String) {
-        val coupleId = activeCoupleFlow.value?.id
+        val coupleId = effectiveCoupleForCurrentMode()?.id
         viewModelScope.launch {
             val result = categoriesRepository.deleteCategory(coupleId = coupleId, categoryId = categoryId)
             if (result.isFailure) {

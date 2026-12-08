@@ -39,6 +39,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -54,7 +58,9 @@ import com.example.core.ui.JustUsEmptyState
 import com.example.data.model.AppNotification
 import com.example.data.model.ApprovalStatus
 import com.example.data.model.CollaboratorApproval
+import com.example.data.model.MemberRole
 import com.example.notifications.JustUsNotificationHelper
+import com.example.ui.components.MemberRoleSegmentedSelector
 import com.example.ui.theme.rememberHarmonizedListColors
 
 /**
@@ -69,7 +75,7 @@ import com.example.ui.theme.rememberHarmonizedListColors
 fun RequestsScreen(
     uiState: ApprovalsUiState,
     onBack: () -> Unit,
-    onApprove: (CollaboratorApproval) -> Unit,
+    onApprove: (CollaboratorApproval, MemberRole) -> Unit,
     onDecline: (CollaboratorApproval) -> Unit,
     onCancel: (String) -> Unit,
     onAcceptInvitation: (CollaboratorApproval) -> Unit,
@@ -163,7 +169,7 @@ fun RequestsScreen(
                             PendingPartnerApprovalCard(
                                 approval = approval,
                                 isMutating = uiState.isMutating,
-                                onApprove = { onApprove(approval) },
+                                onApprove = { role -> onApprove(approval, role) },
                                 onDecline = { onDecline(approval) },
                             )
                         }
@@ -275,10 +281,11 @@ private fun RequestsSectionHeader(
 private fun PendingPartnerApprovalCard(
     approval: CollaboratorApproval,
     isMutating: Boolean,
-    onApprove: () -> Unit,
+    onApprove: (MemberRole) -> Unit,
     onDecline: () -> Unit,
 ) {
     val tokens = rememberHarmonizedListColors(approval.listColorHex)
+    var selectedRole by remember(approval.id) { mutableStateOf(MemberRole.EDITOR) }
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -314,14 +321,18 @@ private fun PendingPartnerApprovalCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val subtitleText = if (approval.isAccessRequest()) {
-                        stringResource(
+                    val subtitleText = when {
+                        approval.isSoloAccessRequest() -> stringResource(
+                            R.string.requests_solo_access_subtitle,
+                            approval.requestedByName,
+                            approval.targetEmail,
+                        )
+                        approval.isAccessRequest() -> stringResource(
                             R.string.requests_access_request_subtitle,
                             approval.requestedByName,
                             approval.targetEmail,
                         )
-                    } else {
-                        stringResource(
+                        else -> stringResource(
                             R.string.requests_asked_to_add,
                             approval.requestedByName,
                             approval.targetEmail,
@@ -332,18 +343,16 @@ private fun PendingPartnerApprovalCard(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (approval.isAccessRequest()) {
+                    if (approval.isSoloAccessRequest() || approval.isAccessRequest()) {
                         Spacer(modifier = Modifier.height(6.dp))
-                        val stepText = if (
+                        val stepText = when {
+                            approval.isSoloAccessRequest() -> stringResource(R.string.requests_solo_access_hint)
                             approval.resolvedStatus() == ApprovalStatus.PENDING &&
-                            !approval.firstApprovedByName.isNullOrBlank()
-                        ) {
-                            stringResource(
+                                !approval.firstApprovedByName.isNullOrBlank() -> stringResource(
                                 R.string.requests_access_step_two_hint,
                                 approval.firstApprovedByName,
                             )
-                        } else {
-                            stringResource(R.string.requests_access_step_one_hint)
+                            else -> stringResource(R.string.requests_access_step_one_hint)
                         }
                         Surface(
                             shape = MaterialTheme.shapes.small,
@@ -358,6 +367,14 @@ private fun PendingPartnerApprovalCard(
                         }
                     }
                 }
+            }
+
+            if (approval.isSoloAccessRequest()) {
+                MemberRoleSegmentedSelector(
+                    selectedRole = selectedRole,
+                    enabled = !isMutating,
+                    onSelectRole = { selectedRole = it },
+                )
             }
 
             Row(
@@ -382,7 +399,7 @@ private fun PendingPartnerApprovalCard(
                     Text(text = stringResource(R.string.requests_action_decline))
                 }
                 Button(
-                    onClick = onApprove,
+                    onClick = { onApprove(selectedRole) },
                     enabled = !isMutating,
                     shape = MaterialTheme.shapes.large,
                     modifier = Modifier
@@ -450,7 +467,11 @@ private fun IncomingCollaboratorInviteCard(
                     } else {
                         invitation.requestedByName
                     }
-                    val subtitle = if (!firstPartnerName.isNullOrBlank() && !invitation.approvedByName.isNullOrBlank()) {
+                    val subtitle = if (
+                        !invitation.isSoloAccessRequest() &&
+                        !firstPartnerName.isNullOrBlank() &&
+                        !invitation.approvedByName.isNullOrBlank()
+                    ) {
                         stringResource(
                             R.string.requests_invited_you,
                             firstPartnerName,

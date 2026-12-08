@@ -85,7 +85,9 @@ import com.example.data.model.Couple
 import com.example.data.model.DefaultCategories
 import com.example.data.model.ExtraMemberSummary
 import com.example.data.model.ListCategory
+import com.example.data.model.ListInvite
 import com.example.data.model.ListMemberOption
+import com.example.data.model.MemberRole
 import com.example.data.model.SharedList
 import com.example.data.model.UserProfile
 import com.example.data.model.buildListMemberOptions
@@ -131,12 +133,19 @@ fun ListEditorSheet(
     onRequestAddPerson: ((email: String, onSuccess: () -> Unit) -> Unit)? = null,
     onRemoveExtraMember: ((ExtraMemberSummary) -> Unit)? = null,
     onCancelPendingRequest: ((String) -> Unit)? = null,
+    isSoloMode: Boolean = false,
+    soloInvites: List<ListInvite> = emptyList(),
+    onAddSoloPerson: ((email: String, role: MemberRole, onSuccess: () -> Unit) -> Unit)? = null,
+    onChangeSoloMemberRole: ((member: ExtraMemberSummary, newRole: MemberRole) -> Unit)? = null,
+    onUpdateSoloInviteRole: ((invite: ListInvite, newRole: MemberRole) -> Unit)? = null,
+    onRevokeSoloInvite: ((invite: ListInvite) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val reduceMotion = LocalReduceMotion.current
 
     val isEditMode = existingList != null
     val isOwner = existingList == null || existingList.ownerUid == currentUserId
+    val isSoloListInSoloMode = isSoloMode && (existingList == null || existingList.isSoloList())
 
     var title by remember(existingList?.id) { mutableStateOf(existingList?.title.orEmpty()) }
     var icon by remember(existingList?.id) { mutableStateOf(existingList?.icon?.ifBlank { "📝" } ?: "🛒") }
@@ -150,7 +159,9 @@ fun ListEditorSheet(
                 ?: (categories.firstOrNull()?.name ?: "Home"),
         )
     }
-    var isPrivate by remember(existingList?.id) { mutableStateOf(existingList?.isPrivate ?: false) }
+    var isPrivate by remember(existingList?.id, isSoloListInSoloMode) {
+        mutableStateOf(if (isSoloListInSoloMode) false else (existingList?.isPrivate ?: false))
+    }
     var notifyOnActivity by remember(existingList?.id) { mutableStateOf(existingList?.notifyOnActivity ?: false) }
     var activityNotifyUids by remember(existingList?.id) { mutableStateOf(existingList?.activityNotifyUids ?: emptyList()) }
     var showTitleError by remember { mutableStateOf(false) }
@@ -320,7 +331,7 @@ fun ListEditorSheet(
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                         )
-                        AnimatedVisibility(visible = isPrivate) {
+                        AnimatedVisibility(visible = isPrivate && !isSoloListInSoloMode) {
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
                                 color = previewTokens.accent.copy(alpha = 0.16f),
@@ -727,91 +738,93 @@ fun ListEditorSheet(
                     }
                 }
 
-                // 5. Private switch with lock badge & owner-only protection
-                Surface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = if (isPrivate) {
-                        MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
+                // 5. Private switch with lock badge & owner-only protection (Partner mode / partner-shared lists only)
+                if (!isSoloListInSoloMode) {
+                    Surface(
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = if (isPrivate) {
+                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainer
+                        },
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(18.dp),
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (isPrivate) {
-                                    MaterialTheme.colorScheme.tertiaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                },
-                                modifier = Modifier.size(40.dp),
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (isPrivate) Icons.Outlined.Lock else Icons.Outlined.PeopleOutline,
-                                        contentDescription = null,
-                                        tint = if (isPrivate) {
-                                            MaterialTheme.colorScheme.onTertiaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        },
-                                        modifier = Modifier.size(20.dp),
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (isPrivate) {
+                                        MaterialTheme.colorScheme.tertiaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (isPrivate) Icons.Outlined.Lock else Icons.Outlined.PeopleOutline,
+                                            contentDescription = null,
+                                            tint = if (isPrivate) {
+                                                MaterialTheme.colorScheme.onTertiaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            },
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.list_private_title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            when {
+                                                !isOwner -> R.string.list_private_owner_only_note
+                                                isPrivate -> R.string.list_private_helper
+                                                else -> R.string.list_shared_helper
+                                            },
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.list_private_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Switch(
+                                    checked = isPrivate,
+                                    enabled = isOwner && !isSaving,
+                                    onCheckedChange = { wantPrivate ->
+                                        if (!isEditMode) {
+                                            isPrivate = wantPrivate
+                                        } else if (!wantPrivate && isPrivate && isPaired) {
+                                            // Private -> Shared requires explicit confirmation dialog
+                                            showConfirmShareDialog = true
+                                        } else if (wantPrivate && !isPrivate && isPaired) {
+                                            // Shared -> Private confirmation
+                                            showConfirmPrivateDialog = true
+                                        } else {
+                                            isPrivate = wantPrivate
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("list_editor_private_switch"),
                                 )
-                                Text(
-                                    text = stringResource(
-                                        when {
-                                            !isOwner -> R.string.list_private_owner_only_note
-                                            isPrivate -> R.string.list_private_helper
-                                            else -> R.string.list_shared_helper
-                                        },
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
                             }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Switch(
-                                checked = isPrivate,
-                                enabled = isOwner && !isSaving,
-                                onCheckedChange = { wantPrivate ->
-                                    if (!isEditMode) {
-                                        isPrivate = wantPrivate
-                                    } else if (!wantPrivate && isPrivate && isPaired) {
-                                        // Private -> Shared requires explicit confirmation dialog
-                                        showConfirmShareDialog = true
-                                    } else if (wantPrivate && !isPrivate && isPaired) {
-                                        // Shared -> Private confirmation
-                                        showConfirmPrivateDialog = true
-                                    } else {
-                                        isPrivate = wantPrivate
-                                    }
-                                },
-                                modifier = Modifier.testTag("list_editor_private_switch"),
-                            )
                         }
                     }
                 }
 
                 // 6. Phase 5: Notify on activity toggle for shared lists
-                if (listMemberOptions.isNotEmpty()) {
+                if (listMemberOptions.size > 1 || (!isSoloListInSoloMode && listMemberOptions.isNotEmpty())) {
                     ActivityNotifySection(
                         isListLevel = true,
                         isPrivateList = isPrivate,
@@ -823,7 +836,7 @@ fun ListEditorSheet(
                     )
                 }
 
-                // 7. People section (partners, extra collaborators, and two-sided Add person)
+                // 7. People section (partners, extra collaborators, Solo instant sharing or two-sided approval)
                 if (existingList != null &&
                     currentUserProfile != null &&
                     validateAddPersonEmail != null &&
@@ -842,6 +855,11 @@ fun ListEditorSheet(
                         onRequestAddPerson = onRequestAddPerson,
                         onRemoveExtraMember = onRemoveExtraMember,
                         onCancelPendingRequest = onCancelPendingRequest,
+                        soloInvites = soloInvites,
+                        onAddSoloPerson = onAddSoloPerson,
+                        onChangeSoloMemberRole = onChangeSoloMemberRole,
+                        onUpdateSoloInviteRole = onUpdateSoloInviteRole,
+                        onRevokeSoloInvite = onRevokeSoloInvite,
                     )
                 }
             }

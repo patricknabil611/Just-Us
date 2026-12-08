@@ -6,6 +6,7 @@ import com.example.data.firebase.unwrapFirestoreError
 import com.example.data.model.ApprovalStatus
 import com.example.data.model.CollaboratorApproval
 import com.example.data.model.Couple
+import com.example.data.model.MemberRole
 import com.example.data.model.NotificationType
 import com.example.data.model.ShareLinkMetadata
 import com.example.data.model.SharedList
@@ -123,7 +124,13 @@ class ApprovalsRepository(
                 db.collection(COLLECTION_APPROVALS)
                     .whereEqualTo("targetEmail", cleanEmail)
                     .whereEqualTo("requestedByUid", userId)
-                    .whereEqualTo("type", CollaboratorApproval.TYPE_ACCESS_REQUEST)
+                    .whereIn(
+                        "type",
+                        listOf(
+                            CollaboratorApproval.TYPE_ACCESS_REQUEST,
+                            CollaboratorApproval.TYPE_SOLO_ACCESS_REQUEST,
+                        ),
+                    )
                     .snapshots()
                     .map { snapshot ->
                         snapshot.toObjects(
@@ -154,17 +161,54 @@ class ApprovalsRepository(
         var path = COLLECTION_APPROVALS
         return try {
             val uid = requireUserId()
-            val coupleId = shareMeta.coupleId?.takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException("This list is not linked to a couple yet.")
-            require(shareMeta.partnerUids.size == 2) { "This list does not have two paired partners." }
-            require(uid !in shareMeta.partnerUids) { "Partners already have access to shared lists." }
-
             val cleanEmail = requester.email.trim().lowercase(Locale.ROOT)
             require(cleanEmail.isNotBlank()) { "A verified Google email is required to request access." }
             val requesterName = requester.displayName.ifBlank { requester.firstName.ifBlank { "Friend" } }
 
             val approvalRef = db.collection(COLLECTION_APPROVALS).document()
             path = approvalRef.path
+
+            if (shareMeta.isSoloShareLink()) {
+                require(uid != shareMeta.ownerUid) { "You already own this list." }
+                val payload = hashMapOf<String, Any?>(
+                    "type" to CollaboratorApproval.TYPE_SOLO_ACCESS_REQUEST,
+                    "listId" to shareMeta.listId,
+                    "ownerUid" to shareMeta.ownerUid,
+                    "partnerUids" to listOf(shareMeta.ownerUid),
+                    "listTitle" to shareMeta.listTitle.trim().take(100).ifEmpty { "Shared list" },
+                    "listIcon" to shareMeta.listIcon.trim().take(16).ifEmpty { "📝" },
+                    "listColorHex" to normalizeHexColor(shareMeta.listColorHex),
+                    "targetEmail" to cleanEmail,
+                    "targetUid" to uid,
+                    "targetDisplayName" to requesterName.take(100),
+                    "requestedByUid" to uid,
+                    "requestedByName" to requesterName.take(100),
+                    "requestedByEmail" to cleanEmail,
+                    "status" to ApprovalStatus.PENDING.wireValue,
+                    "approvedByUid" to null,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                approvalRef.set(payload).await()
+
+                notificationsRepository.createNotification(
+                    type = NotificationType.SOLO_ACCESS_REQUESTED,
+                    coupleId = null,
+                    listId = shareMeta.listId,
+                    listTitle = shareMeta.listTitle,
+                    actorUid = uid,
+                    actorName = requesterName,
+                    recipientUid = shareMeta.ownerUid,
+                    approvalId = approvalRef.id,
+                    targetEmail = cleanEmail,
+                )
+                return Result.success(approvalRef.id)
+            }
+
+            val coupleId = shareMeta.coupleId?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("This list is not linked to a couple yet.")
+            require(shareMeta.partnerUids.size == 2) { "This list does not have two paired partners." }
+            require(uid !in shareMeta.partnerUids) { "Partners already have access to shared lists." }
 
             val payload = hashMapOf<String, Any?>(
                 "type" to CollaboratorApproval.TYPE_ACCESS_REQUEST,
@@ -293,12 +337,45 @@ class ApprovalsRepository(
     suspend fun approveRequest(
         approval: CollaboratorApproval,
         approver: UserProfile,
+        grantedRole: MemberRole = MemberRole.EDITOR,
     ): Result<Boolean> {
         val path = "$COLLECTION_APPROVALS/${approval.id}"
         return try {
             val uid = requireUserId()
             val approverName = approver.displayName.ifBlank { approver.firstName.ifBlank { "Partner" } }
             val currentStatus = approval.resolvedStatus()
+
+            if (approval.isSoloAccessRequest()) {
+                require(uid == approval.ownerUid) { "Only the list owner can approve this request." }
+                require(currentStatus == ApprovalStatus.PENDING) { "Request is no longer pending." }
+                db.collection(COLLECTION_APPROVALS)
+                    .document(approval.id)
+                    .update(
+                        mapOf(
+                            "status" to ApprovalStatus.APPROVED.wireValue,
+                            "approvedByUid" to uid,
+                            "approvedByName" to approverName.take(100),
+                            "grantedRole" to grantedRole.wireValue,
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        ),
+                    )
+                    .await()
+
+                notificationsRepository.createNotification(
+                    type = NotificationType.COLLABORATOR_INVITED,
+                    coupleId = null,
+                    listId = approval.listId,
+                    listTitle = approval.listTitle,
+                    actorUid = uid,
+                    actorName = approverName,
+                    recipientUid = approval.targetUid?.takeIf { it.isNotBlank() },
+                    recipientEmail = approval.targetEmail,
+                    approvalId = approval.id,
+                    targetEmail = approval.targetEmail,
+                    memberRole = grantedRole,
+                )
+                return Result.success(true)
+            }
 
             if (approval.isAccessRequest() && currentStatus == ApprovalStatus.AWAITING_PARTNERS) {
                 require(uid in approval.partnerUids) { "Only couple partners can approve requests." }
@@ -396,7 +473,7 @@ class ApprovalsRepository(
     }
 
     /**
-     * Step 2 (Decline): A partner rejects a pending collaborator/access request.
+     * Step 2 (Decline): A partner or Solo list owner rejects a pending collaborator/access request.
      * Sets status="rejected" (approvedByUid remains null) and notifies the requester.
      */
     suspend fun rejectRequest(
@@ -406,6 +483,35 @@ class ApprovalsRepository(
         val path = "$COLLECTION_APPROVALS/${approval.id}"
         return try {
             val uid = requireUserId()
+            val rejecterName = rejecter.displayName.ifBlank { rejecter.firstName.ifBlank { "Partner" } }
+
+            if (approval.isSoloAccessRequest()) {
+                require(uid == approval.ownerUid) { "Only the list owner can decline this request." }
+                db.collection(COLLECTION_APPROVALS)
+                    .document(approval.id)
+                    .update(
+                        mapOf(
+                            "status" to ApprovalStatus.REJECTED.wireValue,
+                            "approvedByName" to rejecterName.take(100),
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        ),
+                    )
+                    .await()
+
+                notificationsRepository.createNotification(
+                    type = NotificationType.APPROVAL_REJECTED,
+                    coupleId = null,
+                    listId = approval.listId,
+                    listTitle = approval.listTitle,
+                    actorUid = uid,
+                    actorName = rejecterName,
+                    recipientUid = approval.requestedByUid,
+                    approvalId = approval.id,
+                    targetEmail = approval.targetEmail,
+                )
+                return Result.success(Unit)
+            }
+
             if (approval.isAccessRequest()) {
                 val status = approval.resolvedStatus()
                 if (status == ApprovalStatus.PENDING) {
@@ -414,7 +520,6 @@ class ApprovalsRepository(
             } else {
                 require(uid != approval.requestedByUid) { "Use cancel for your own request." }
             }
-            val rejecterName = rejecter.displayName.ifBlank { rejecter.firstName.ifBlank { "Partner" } }
 
             db.collection(COLLECTION_APPROVALS)
                 .document(approval.id)
@@ -528,16 +633,17 @@ class ApprovalsRepository(
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ),
             )
-            batch.update(
-                listRef,
-                mapOf(
-                    "memberUids" to FieldValue.arrayUnion(uid),
-                    "extraMemberUids" to FieldValue.arrayUnion(uid),
-                    "extraMemberProfiles.$uid" to profileEntry,
-                    "lastJoinedApprovalId" to approval.id,
-                    "updatedAt" to FieldValue.serverTimestamp(),
-                ),
+            val listUpdates = mutableMapOf<String, Any>(
+                "memberUids" to FieldValue.arrayUnion(uid),
+                "extraMemberUids" to FieldValue.arrayUnion(uid),
+                "extraMemberProfiles.$uid" to profileEntry,
+                "lastJoinedApprovalId" to approval.id,
+                "updatedAt" to FieldValue.serverTimestamp(),
             )
+            if (approval.isSoloAccessRequest()) {
+                listUpdates["memberRoles.$uid"] = approval.resolvedGrantedRole().wireValue
+            }
+            batch.update(listRef, listUpdates)
             batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {

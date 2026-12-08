@@ -1573,6 +1573,655 @@ test("Phase 8: Link-recipient accessRequest enforces strict two-distinct-partner
   await assertSucceeds(charlieDb.collection("lists").doc("list_whatsapp_1").get());
 });
 
+// =============================================================================
+// 11. Phase 12: Solo Mode, Member Roles (Editor/Viewer), Invites & Anti-Bypass
+// =============================================================================
+
+test("Phase 12: /users/{uid}.mode validates partner|solo and rejects invalid modes", async () => {
+  const aliceDb = authDb(ALICE_UID, ALICE_EMAIL);
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .set(validUserPayload(ALICE_UID, ALICE_EMAIL, "Alice", "Alice Rivera"))
+  );
+
+  // Switch to solo mode -> SUCCEEDS
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      mode: "solo",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Switch back to partner mode -> SUCCEEDS
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      mode: "partner",
+      updatedAt: pastDate(400),
+    })
+  );
+
+  // Invalid mode value -> FAILS
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      mode: "admin",
+      updatedAt: pastDate(300),
+    })
+  );
+});
+
+test("Phase 12: Direct member add allowed ONLY when coupleId == null AND owner mode == solo; anti-bypass blocks coupleId != null lists", async () => {
+  await seedCouple("couple_1");
+  const aliceDb = authDb(ALICE_UID, ALICE_EMAIL);
+  const bobDb = authDb(BOB_UID, BOB_EMAIL);
+  const charlieDb = authDb(CHARLIE_UID, CHARLIE_EMAIL);
+
+  // Alice starts in partner mode
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .set(
+        validUserPayload(ALICE_UID, ALICE_EMAIL, "Alice", "Alice Rivera", {
+          coupleId: "couple_1",
+          mode: "partner",
+        })
+      )
+  );
+
+  // Create a Solo-style list (coupleId = null) and a Partner-shared list (coupleId = couple_1)
+  const soloListPayload = {
+    title: "My Personal Errands",
+    icon: "📝",
+    colorHex: "#2F5BEA",
+    category: "Personal",
+    isPrivate: false,
+    ownerUid: ALICE_UID,
+    coupleId: null,
+    memberUids: [ALICE_UID],
+    archived: false,
+    pinned: false,
+    createdAt: pastDate(2000),
+    updatedAt: pastDate(2000),
+  };
+  await assertSucceeds(aliceDb.collection("lists").doc("solo_list_1").set(soloListPayload));
+  await assertSucceeds(
+    aliceDb
+      .collection("lists")
+      .doc("partner_list_1")
+      .set(validSharedListPayload(ALICE_UID, "couple_1", [ALICE_UID, BOB_UID], { title: "Couple Bills" }))
+  );
+
+  // While Alice is in PARTNER mode, she CANNOT directly add Charlie to solo_list_1 without approval
+  await assertFails(
+    aliceDb.collection("lists").doc("solo_list_1").update({
+      memberUids: [ALICE_UID, CHARLIE_UID],
+      extraMemberUids: [CHARLIE_UID],
+      memberRoles: { [CHARLIE_UID]: "editor" },
+      updatedAt: pastDate(1500),
+    })
+  );
+
+  // Alice switches Partner -> Solo (pairing is paused, couple_1 stays intact)
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      mode: "solo",
+      updatedAt: pastDate(1400),
+    })
+  );
+
+  // Alice notifies Bob that she switched to Solo mode -> SUCCEEDS
+  await assertSucceeds(
+    aliceDb.collection("notifications").doc("notif_switch_solo").set({
+      type: "partner_switched_solo",
+      coupleId: "couple_1",
+      listTitle: "Just Us",
+      actorUid: ALICE_UID,
+      actorName: "Alice",
+      recipientUid: BOB_UID,
+      read: false,
+      createdAt: pastDate(1350),
+      updatedAt: pastDate(1350),
+    })
+  );
+
+  // Bob still has edit access on previously shared partner_list_1
+  await assertSucceeds(
+    bobDb
+      .collection("lists")
+      .doc("partner_list_1")
+      .collection("items")
+      .doc("bob_item_1")
+      .set(validListItemPayload(BOB_UID, [BOB_UID]))
+  );
+
+  // CRITICAL ANTI-BYPASS: Even though Alice is now in Solo mode, she CANNOT directly add Charlie
+  // to partner_list_1 (coupleId != null) or create a Solo invite on it!
+  await assertFails(
+    aliceDb.collection("lists").doc("partner_list_1").update({
+      memberUids: [ALICE_UID, BOB_UID, CHARLIE_UID],
+      extraMemberUids: [CHARLIE_UID],
+      memberRoles: { [CHARLIE_UID]: "editor" },
+      updatedAt: pastDate(1300),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("lists").doc("partner_list_1").collection("invites").doc("inv_bypass").set({
+      listId: "partner_list_1",
+      listTitle: "Couple Bills",
+      listIcon: "🛒",
+      listColorHex: "#2F5BEA",
+      ownerUid: ALICE_UID,
+      ownerName: "Alice",
+      email: CHARLIE_EMAIL,
+      role: "editor",
+      status: "pending",
+      createdAt: pastDate(1300),
+      updatedAt: pastDate(1300),
+    })
+  );
+
+  // On solo_list_1 (coupleId == null && owner mode == 'solo'), Alice CAN directly add Charlie -> SUCCEEDS
+  await assertSucceeds(
+    aliceDb.collection("lists").doc("solo_list_1").update({
+      memberUids: [ALICE_UID, CHARLIE_UID],
+      extraMemberUids: [CHARLIE_UID],
+      memberRoles: { [CHARLIE_UID]: "viewer" },
+      updatedAt: pastDate(1200),
+    })
+  );
+
+  // Invalid memberRoles value ('admin') MUST FAIL
+  await assertFails(
+    aliceDb.collection("lists").doc("solo_list_1").update({
+      memberRoles: { [CHARLIE_UID]: "admin" },
+      updatedAt: pastDate(1150),
+    })
+  );
+
+  // Charlie (viewer) can READ solo_list_1 & items, CANNOT write items/reminders/settings
+  await assertSucceeds(
+    aliceDb
+      .collection("lists")
+      .doc("solo_list_1")
+      .collection("items")
+      .doc("solo_item_1")
+      .set(validListItemPayload(ALICE_UID, [ALICE_UID]))
+  );
+  await assertSucceeds(charlieDb.collection("lists").doc("solo_list_1").get());
+  await assertSucceeds(
+    charlieDb.collection("lists").doc("solo_list_1").collection("items").doc("solo_item_1").get()
+  );
+  // Viewer DENIED creating, updating, deleting items, touching updatedAt, or editing settings
+  await assertFails(
+    charlieDb
+      .collection("lists")
+      .doc("solo_list_1")
+      .collection("items")
+      .doc("viewer_blocked")
+      .set(validListItemPayload(CHARLIE_UID, [CHARLIE_UID]))
+  );
+  await assertFails(
+    charlieDb
+      .collection("lists")
+      .doc("solo_list_1")
+      .collection("items")
+      .doc("solo_item_1")
+      .update({ isDone: true, updatedAt: pastDate(1000) })
+  );
+  await assertFails(
+    charlieDb.collection("lists").doc("solo_list_1").update({ updatedAt: pastDate(1000) })
+  );
+
+  // Alice upgrades Charlie's role from viewer -> editor and notifies Charlie -> SUCCEEDS
+  await assertSucceeds(
+    aliceDb.collection("lists").doc("solo_list_1").update({
+      memberRoles: { [CHARLIE_UID]: "editor" },
+      updatedAt: pastDate(900),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("notifications").doc("notif_role_changed").set({
+      type: "member_role_changed",
+      listId: "solo_list_1",
+      listTitle: "My Personal Errands",
+      memberRole: "editor",
+      actorUid: ALICE_UID,
+      actorName: "Alice",
+      recipientUid: CHARLIE_UID,
+      read: false,
+      createdAt: pastDate(850),
+      updatedAt: pastDate(850),
+    })
+  );
+
+  // Now Charlie (editor) CAN create & edit items and touch updatedAt, but CANNOT edit settings or delete list
+  await assertSucceeds(
+    charlieDb
+      .collection("lists")
+      .doc("solo_list_1")
+      .collection("items")
+      .doc("editor_item_1")
+      .set(validListItemPayload(CHARLIE_UID, [CHARLIE_UID]))
+  );
+  await assertSucceeds(
+    charlieDb.collection("lists").doc("solo_list_1").update({ updatedAt: pastDate(800) })
+  );
+  await assertFails(
+    charlieDb.collection("lists").doc("solo_list_1").update({
+      title: "Hijacked Solo List",
+      updatedAt: pastDate(750),
+    })
+  );
+  await assertFails(charlieDb.collection("lists").doc("solo_list_1").delete());
+
+  // Alice removes Charlie from solo_list_1 -> SUCCEEDS
+  await assertSucceeds(
+    aliceDb.collection("lists").doc("solo_list_1").update({
+      memberUids: [ALICE_UID],
+      extraMemberUids: [],
+      memberRoles: {},
+      updatedAt: pastDate(700),
+    })
+  );
+  await assertFails(charlieDb.collection("lists").doc("solo_list_1").get());
+});
+
+test("Phase 12: Solo pending invites (/lists/{listId}/invites) auto-activate with locked role & prevent role escalation", async () => {
+  const aliceDb = authDb(ALICE_UID, ALICE_EMAIL);
+  const charlieDb = authDb(CHARLIE_UID, CHARLIE_EMAIL);
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .set(validUserPayload(ALICE_UID, ALICE_EMAIL, "Alice", "Alice Rivera", { mode: "solo" }))
+  );
+  await assertSucceeds(
+    aliceDb.collection("lists").doc("solo_inv_list").set({
+      title: "Road Trip",
+      icon: "🚗",
+      colorHex: "#2F5BEA",
+      category: "Travel",
+      isPrivate: false,
+      ownerUid: ALICE_UID,
+      coupleId: null,
+      memberUids: [ALICE_UID],
+      archived: false,
+      pinned: false,
+      createdAt: pastDate(2000),
+      updatedAt: pastDate(2000),
+    })
+  );
+
+  // Alice creates a pending viewer invite for Charlie
+  const aliceInvRef = aliceDb
+    .collection("lists")
+    .doc("solo_inv_list")
+    .collection("invites")
+    .doc("inv_charlie_1");
+  await assertSucceeds(
+    aliceInvRef.set({
+      listId: "solo_inv_list",
+      listTitle: "Road Trip",
+      listIcon: "🚗",
+      listColorHex: "#2F5BEA",
+      ownerUid: ALICE_UID,
+      ownerName: "Alice",
+      email: CHARLIE_EMAIL,
+      role: "viewer",
+      status: "pending",
+      createdAt: pastDate(1500),
+      updatedAt: pastDate(1500),
+    })
+  );
+
+  // Charlie can query collectionGroup("invites") for their verified email
+  await assertSucceeds(
+    charlieDb
+      .collectionGroup("invites")
+      .where("email", "==", CHARLIE_EMAIL)
+      .where("status", "==", "pending")
+      .get()
+  );
+
+  // Charlie CANNOT escalate a 'viewer' invite to 'editor' while accepting
+  const escalateBatch = charlieDb.batch();
+  escalateBatch.update(
+    charlieDb.collection("lists").doc("solo_inv_list").collection("invites").doc("inv_charlie_1"),
+    {
+      status: "accepted",
+      targetUid: CHARLIE_UID,
+      targetDisplayName: "Charlie Guest",
+      updatedAt: pastDate(1000),
+    }
+  );
+  escalateBatch.update(charlieDb.collection("lists").doc("solo_inv_list"), {
+    memberUids: [ALICE_UID, CHARLIE_UID],
+    extraMemberUids: [CHARLIE_UID],
+    memberRoles: { [CHARLIE_UID]: "editor" },
+    lastJoinedInviteId: "inv_charlie_1",
+    updatedAt: pastDate(1000),
+  });
+  await assertFails(escalateBatch.commit());
+
+  // Charlie accepts with exact role='viewer' -> SUCCEEDS
+  const validJoinBatch = charlieDb.batch();
+  validJoinBatch.update(
+    charlieDb.collection("lists").doc("solo_inv_list").collection("invites").doc("inv_charlie_1"),
+    {
+      status: "accepted",
+      targetUid: CHARLIE_UID,
+      targetDisplayName: "Charlie Guest",
+      updatedAt: pastDate(900),
+    }
+  );
+  validJoinBatch.update(charlieDb.collection("lists").doc("solo_inv_list"), {
+    memberUids: [ALICE_UID, CHARLIE_UID],
+    extraMemberUids: [CHARLIE_UID],
+    memberRoles: { [CHARLIE_UID]: "viewer" },
+    lastJoinedInviteId: "inv_charlie_1",
+    updatedAt: pastDate(900),
+  });
+  await assertSucceeds(validJoinBatch.commit());
+
+  // Charlie can now read the list, still denied writing items as viewer
+  await assertSucceeds(charlieDb.collection("lists").doc("solo_inv_list").get());
+  await assertFails(
+    charlieDb
+      .collection("lists")
+      .doc("solo_inv_list")
+      .collection("items")
+      .doc("blocked_item")
+      .set(validListItemPayload(CHARLIE_UID, [CHARLIE_UID]))
+  );
+});
+
+test("Phase 12: Solo deep-link soloAccessRequest approved by owner alone & Solo->Partner privacy lock", async () => {
+  const aliceDb = authDb(ALICE_UID, ALICE_EMAIL);
+  const charlieDb = authDb(CHARLIE_UID, CHARLIE_EMAIL);
+
+  await assertSucceeds(
+    aliceDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .set(validUserPayload(ALICE_UID, ALICE_EMAIL, "Alice", "Alice Rivera", { mode: "solo" }))
+  );
+  await assertSucceeds(
+    aliceDb.collection("lists").doc("solo_link_list").set({
+      title: "Book Club",
+      icon: "📚",
+      colorHex: "#2F5BEA",
+      category: "Personal",
+      isPrivate: false,
+      ownerUid: ALICE_UID,
+      coupleId: null,
+      memberUids: [ALICE_UID],
+      archived: false,
+      pinned: false,
+      createdAt: pastDate(2000),
+      updatedAt: pastDate(2000),
+    })
+  );
+
+  // Alice creates shareLink metadata with ownerMode='solo'
+  await assertSucceeds(
+    aliceDb.collection("shareLinks").doc("solo_link_list").set({
+      listId: "solo_link_list",
+      ownerUid: ALICE_UID,
+      ownerFirstName: "Alice",
+      ownerMode: "solo",
+      listTitle: "Book Club",
+      listIcon: "📚",
+      listColorHex: "#2F5BEA",
+      shareable: true,
+      updatedAt: pastDate(1900),
+    })
+  );
+
+  // Charlie submits a soloAccessRequest straight to owner Alice
+  const charlieReqRef = charlieDb.collection("approvals").doc("solo_acc_1");
+  await assertSucceeds(
+    charlieReqRef.set({
+      type: "soloAccessRequest",
+      listId: "solo_link_list",
+      ownerUid: ALICE_UID,
+      partnerUids: [ALICE_UID],
+      listTitle: "Book Club",
+      listIcon: "📚",
+      listColorHex: "#2F5BEA",
+      targetEmail: CHARLIE_EMAIL,
+      targetUid: CHARLIE_UID,
+      targetDisplayName: "Charlie Guest",
+      requestedByUid: CHARLIE_UID,
+      requestedByName: "Charlie Guest",
+      requestedByEmail: CHARLIE_EMAIL,
+      status: "pending",
+      approvedByUid: null,
+      createdAt: pastDate(1500),
+      updatedAt: pastDate(1500),
+    })
+  );
+
+  // Charlie notifies Alice via solo_access_requested -> SUCCEEDS
+  await assertSucceeds(
+    charlieDb.collection("notifications").doc("notif_solo_req_1").set({
+      type: "solo_access_requested",
+      listId: "solo_link_list",
+      listTitle: "Book Club",
+      approvalId: "solo_acc_1",
+      actorUid: CHARLIE_UID,
+      actorName: "Charlie Guest",
+      recipientUid: ALICE_UID,
+      targetEmail: CHARLIE_EMAIL,
+      read: false,
+      createdAt: pastDate(1450),
+      updatedAt: pastDate(1450),
+    })
+  );
+
+  // Alice approves alone with grantedRole='editor' -> SUCCEEDS
+  await assertSucceeds(
+    aliceDb.collection("approvals").doc("solo_acc_1").update({
+      status: "approved",
+      approvedByUid: ALICE_UID,
+      approvedByName: "Alice",
+      grantedRole: "editor",
+      updatedAt: pastDate(1200),
+    })
+  );
+
+  // Charlie atomically joins with role='editor' -> SUCCEEDS
+  const joinBatch = charlieDb.batch();
+  joinBatch.update(charlieReqRef, {
+    status: "accepted",
+    targetUid: CHARLIE_UID,
+    targetDisplayName: "Charlie Guest",
+    updatedAt: pastDate(1000),
+  });
+  joinBatch.update(charlieDb.collection("lists").doc("solo_link_list"), {
+    memberUids: [ALICE_UID, CHARLIE_UID],
+    extraMemberUids: [CHARLIE_UID],
+    memberRoles: { [CHARLIE_UID]: "editor" },
+    lastJoinedApprovalId: "solo_acc_1",
+    updatedAt: pastDate(1000),
+  });
+  await assertSucceeds(joinBatch.commit());
+
+  // Solo -> Partner switch: Alice sets personal list to Private (clearing extra members & roles)
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      mode: "partner",
+      updatedAt: pastDate(500),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("lists").doc("solo_link_list").update({
+      isPrivate: true,
+      memberUids: [ALICE_UID],
+      extraMemberUids: [],
+      memberRoles: {},
+      updatedAt: pastDate(400),
+    })
+  );
+  await assertFails(charlieDb.collection("lists").doc("solo_link_list").get());
+});
+
+// =============================================================================
+// 12. Atomic Single-Transaction Import (New List + ShareLink + Items) & Exact Undo
+// =============================================================================
+
+test("Import: Partner-mode atomic transaction creates shared list + shareLink + items and syncs to partner; Undo cleans up", async () => {
+  await seedCouple("couple_1");
+  const aliceDb = authDb(ALICE_UID, ALICE_EMAIL);
+  const bobDb = authDb(BOB_UID, BOB_EMAIL);
+  const charlieDb = authDb(CHARLIE_UID, CHARLIE_EMAIL);
+
+  const listRef = aliceDb.collection("lists").doc("imp_partner_1");
+  const shareRef = aliceDb.collection("shareLinks").doc("imp_partner_1");
+  const item1Ref = listRef.collection("items").doc("imp_item_1");
+  const item2Ref = listRef.collection("items").doc("imp_item_2");
+
+  const batch = aliceDb.batch();
+  batch.set(
+    listRef,
+    validSharedListPayload(ALICE_UID, "couple_1", [ALICE_UID, BOB_UID], {
+      title: "Imported Groceries",
+      icon: "📥",
+    })
+  );
+  batch.set(shareRef, {
+    listId: "imp_partner_1",
+    ownerUid: ALICE_UID,
+    ownerFirstName: "Alice",
+    ownerMode: "partner",
+    coupleId: "couple_1",
+    partnerUids: [ALICE_UID, BOB_UID],
+    listTitle: "Imported Groceries",
+    listIcon: "📥",
+    listColorHex: "#2F5BEA",
+    shareable: true,
+    updatedAt: pastDate(1000),
+  });
+  batch.set(item1Ref, validListItemPayload(ALICE_UID, [ALICE_UID], { title: "Milk" }));
+  batch.set(item2Ref, validListItemPayload(ALICE_UID, [BOB_UID], { title: "Bread", isDone: true, doneByUid: ALICE_UID, doneAt: pastDate(1000) }));
+  await assertSucceeds(batch.commit());
+
+  // Partner (Bob) immediately sees the imported list & items; outsider (Charlie) is denied
+  await assertSucceeds(bobDb.collection("lists").doc("imp_partner_1").get());
+  await assertSucceeds(bobDb.collection("lists").doc("imp_partner_1").collection("items").doc("imp_item_1").get());
+  await assertFails(charlieDb.collection("lists").doc("imp_partner_1").get());
+  await assertFails(charlieDb.collection("lists").doc("imp_partner_1").collection("items").doc("imp_item_1").get());
+
+  // Undo import: delete shareLink first, then items + list in one batch
+  await assertSucceeds(shareRef.delete());
+  const undoBatch = aliceDb.batch();
+  undoBatch.delete(item1Ref);
+  undoBatch.delete(item2Ref);
+  undoBatch.delete(listRef);
+  await assertSucceeds(undoBatch.commit());
+});
+
+test("Import: Private list atomic transaction creates list + items but DENIES shareLink creation", async () => {
+  await seedCouple("couple_1");
+  const aliceDb = authDb(ALICE_UID, ALICE_EMAIL);
+  const bobDb = authDb(BOB_UID, BOB_EMAIL);
+
+  // Valid private import transaction (no shareLink) -> SUCCEEDS
+  const privListRef = aliceDb.collection("lists").doc("imp_priv_1");
+  const privItemRef = privListRef.collection("items").doc("imp_priv_item_1");
+  const okBatch = aliceDb.batch();
+  okBatch.set(
+    privListRef,
+    validSharedListPayload(ALICE_UID, "couple_1", [ALICE_UID], {
+      title: "Private Journal",
+      isPrivate: true,
+    })
+  );
+  okBatch.set(privItemRef, validListItemPayload(ALICE_UID, [ALICE_UID], { title: "Secret note" }));
+  await assertSucceeds(okBatch.commit());
+
+  // Partner CANNOT see private imported list or its items
+  await assertFails(bobDb.collection("lists").doc("imp_priv_1").get());
+  await assertFails(bobDb.collection("lists").doc("imp_priv_1").collection("items").doc("imp_priv_item_1").get());
+
+  // Attempting to attach a /shareLinks doc to a Private list in the same transaction -> FAILS
+  const badPrivRef = aliceDb.collection("lists").doc("imp_priv_bad");
+  const badBatch = aliceDb.batch();
+  badBatch.set(
+    badPrivRef,
+    validSharedListPayload(ALICE_UID, "couple_1", [ALICE_UID], {
+      title: "Leak Attempt",
+      isPrivate: true,
+    })
+  );
+  badBatch.set(aliceDb.collection("shareLinks").doc("imp_priv_bad"), {
+    listId: "imp_priv_bad",
+    ownerUid: ALICE_UID,
+    ownerFirstName: "Alice",
+    ownerMode: "partner",
+    coupleId: "couple_1",
+    partnerUids: [ALICE_UID, BOB_UID],
+    listTitle: "Leak Attempt",
+    listIcon: "📥",
+    listColorHex: "#2F5BEA",
+    shareable: true,
+    updatedAt: pastDate(1000),
+  });
+  await assertFails(badBatch.commit());
+});
+
+test("Import: Solo-mode atomic transaction creates coupleId-less list + shareLink + items and DENIES orphan items", async () => {
+  const aliceDb = authDb(ALICE_UID, ALICE_EMAIL);
+
+  const soloRef = aliceDb.collection("lists").doc("imp_solo_1");
+  const soloShareRef = aliceDb.collection("shareLinks").doc("imp_solo_1");
+  const soloItemRef = soloRef.collection("items").doc("imp_solo_item_1");
+
+  const soloBatch = aliceDb.batch();
+  soloBatch.set(soloRef, {
+    title: "Solo Packing",
+    icon: "📥",
+    colorHex: "#2F5BEA",
+    category: "Other",
+    isPrivate: false,
+    ownerUid: ALICE_UID,
+    memberUids: [ALICE_UID],
+    notifyOnActivity: false,
+    activityNotifyUids: [],
+    archived: false,
+    pinned: false,
+    createdAt: pastDate(1000),
+    updatedAt: pastDate(1000),
+  });
+  soloBatch.set(soloShareRef, {
+    listId: "imp_solo_1",
+    ownerUid: ALICE_UID,
+    ownerFirstName: "Alice",
+    ownerMode: "solo",
+    listTitle: "Solo Packing",
+    listIcon: "📥",
+    listColorHex: "#2F5BEA",
+    shareable: true,
+    updatedAt: pastDate(1000),
+  });
+  soloBatch.set(soloItemRef, validListItemPayload(ALICE_UID, [ALICE_UID], { title: "Passport" }));
+  await assertSucceeds(soloBatch.commit());
+
+  // Orphan item under a non-existent list MUST STILL FAIL
+  await assertFails(
+    aliceDb
+      .collection("lists")
+      .doc("nonexistent_list")
+      .collection("items")
+      .doc("orphan_1")
+      .set(validListItemPayload(ALICE_UID, [ALICE_UID]))
+  );
+});
+
+
 
 
 

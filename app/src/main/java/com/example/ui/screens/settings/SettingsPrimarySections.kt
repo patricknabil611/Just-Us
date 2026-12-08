@@ -23,10 +23,12 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.ColorLens
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Vibration
@@ -87,16 +89,21 @@ internal fun AccountSettingsSection(
     sessionData: SessionData,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
+    onOpenModeSheet: () -> Unit,
     onOpenInviteSheet: () -> Unit,
     onRequestSignOut: () -> Unit,
 ) {
     val profile = sessionData.profile
     val selectedColor = profile.resolvedColorId()
+    val isSolo = profile.isSoloMode()
     val partner = sessionData.couple?.otherPartner(profile.uid)
-    val summary = if (partner != null) {
-        "${profile.firstName.ifBlank { profile.displayName }} · ${stringResource(R.string.settings_paired_status, partner.firstName)}"
-    } else {
-        profile.email.ifBlank { profile.displayName }
+    val modeLabel = stringResource(
+        if (isSolo) R.string.mode_solo_title else R.string.mode_partner_title,
+    )
+    val summary = when {
+        isSolo -> "${profile.firstName.ifBlank { profile.displayName }} · $modeLabel"
+        partner != null -> "${profile.firstName.ifBlank { profile.displayName }} · ${stringResource(R.string.settings_paired_status, partner.firstName)}"
+        else -> "${profile.firstName.ifBlank { profile.displayName }} · $modeLabel"
     }
 
     ExpandableSettingsSection(
@@ -139,15 +146,113 @@ internal fun AccountSettingsSection(
 
         SettingsDivider()
 
-        if (partner != null) {
+        // App mode row (Partner mode / Solo mode)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_app_mode_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+            ) {
+                Icon(
+                    imageVector = if (isSolo) Icons.Outlined.PersonOutline else Icons.Outlined.FavoriteBorder,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = stringResource(R.string.settings_app_mode_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = modeLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            FilledTonalButton(
+                onClick = onOpenModeSheet,
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("settings_app_mode_change_button"),
+            ) {
+                Text(text = stringResource(R.string.settings_app_mode_change))
+            }
+        }
+
+        if (!isSolo) {
+            SettingsDivider()
+            if (partner != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_paired_status, partner.firstName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp),
+                    )
+                    UserTagChip(
+                        name = partner.firstName,
+                        photoUrl = partner.photoUrl,
+                        colorId = partner.colorId,
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_unpaired_status),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    FilledTonalButton(
+                        onClick = onOpenInviteSheet,
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("settings_invite_partner_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.PersonAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = stringResource(R.string.invite_card_action))
+                    }
+                }
+            }
+        } else if (partner != null) {
+            SettingsDivider()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = stringResource(R.string.settings_paired_status, partner.firstName),
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = stringResource(R.string.settings_partner_paused_status, partner.firstName),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .weight(1f)
@@ -158,35 +263,6 @@ internal fun AccountSettingsSection(
                     photoUrl = partner.photoUrl,
                     colorId = partner.colorId,
                 )
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_unpaired_status),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                FilledTonalButton(
-                    onClick = onOpenInviteSheet,
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier
-                        .height(44.dp)
-                        .testTag("settings_invite_partner_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PersonAdd,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = stringResource(R.string.invite_card_action))
-                }
             }
         }
 

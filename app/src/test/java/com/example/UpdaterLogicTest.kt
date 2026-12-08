@@ -27,6 +27,13 @@ class UpdaterLogicTest {
         assertTrue(SemanticVersion.isNewerVersion("v1.2.0", "1.2.0-beta.1"))
         assertTrue(SemanticVersion.isNewerVersion("v1.2.0-beta.2", "1.2.0-beta.1"))
         assertTrue(SemanticVersion.isNewerVersion("v1.2.0-rc.1", "1.2.0-beta.9"))
+
+        // 4-part calendar/build version numbers (e.g. 26.06.26.0 -> 26.06.26.1)
+        assertTrue(SemanticVersion.isNewerVersion("26.06.26.1", "26.06.26.0"))
+        assertTrue(SemanticVersion.isNewerVersion("v26.06.26.10", "26.06.26.2"))
+        assertTrue(SemanticVersion.isNewerVersion("26.06.26.0", "1.3"))
+        assertFalse(SemanticVersion.isNewerVersion("26.06.26.0", "26.06.26.0"))
+        assertFalse(SemanticVersion.isNewerVersion("v26.06.26.0", "26.06.26.1"))
     }
 
     @Test

@@ -14,10 +14,10 @@ import java.net.URI
 object UpdaterConfig {
 
     /** GitHub username or organization that owns the Just Us repository. */
-    const val GITHUB_OWNER: String = "patricknabil"
+    const val GITHUB_OWNER: String = "patricknabil611"
 
     /** GitHub repository name hosting Just Us Releases with signed .apk assets. */
-    const val GITHUB_REPO: String = "just-us"
+    const val GITHUB_REPO: String = "Just-Us"
 
     /** GitHub REST API base URL (HTTPS only). */
     const val GITHUB_API_BASE_URL: String = "https://api.github.com"

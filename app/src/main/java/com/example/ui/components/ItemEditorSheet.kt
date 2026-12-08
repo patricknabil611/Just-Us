@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PriorityHigh
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -78,6 +79,7 @@ import com.example.data.model.ReminderChannel
 import com.example.data.model.ReminderRepeat
 import com.example.data.model.ReminderStatus
 import com.example.data.model.UserProfile
+import com.example.ui.screens.lists.TonalNotesHelpers
 import com.google.firebase.Timestamp
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -116,11 +118,13 @@ fun ItemEditorSheet(
     onEditReminderClick: (ItemReminder) -> Unit = {},
     onDeleteReminderClick: (ItemReminder) -> Unit = {},
     onShareItem: (() -> Unit)? = null,
+    isReadOnly: Boolean = false,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    val preservedParentId = remember(item.id, item.notes) { TonalNotesHelpers.extractParentId(item.notes) }
     var title by remember(item.id) { mutableStateOf(item.title) }
-    var notes by remember(item.id) { mutableStateOf(item.notes) }
+    var notes by remember(item.id) { mutableStateOf(TonalNotesHelpers.stripParentMarker(item.notes)) }
     var dueDateMillis by remember(item.id) { mutableStateOf(item.dueDate?.toDate()?.time) }
     var hasDueTime by remember(item.id) { mutableStateOf(item.dueDate != null && item.hasDueTime) }
     var assignedToUids by remember(item.id) {
@@ -284,6 +288,65 @@ fun ItemEditorSheet(
                 }
             }
 
+            if (isReadOnly) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("item_editor_view_only_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Visibility,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.item_editor_view_only_banner),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            val creatorMember = remember(item.createdByUid, memberByUid) {
+                item.createdByUid.takeIf { it.isNotBlank() }?.let { memberByUid[it] }
+            }
+            if (creatorMember != null && memberOptions.size > 1) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.testTag("item_editor_creator_row"),
+                ) {
+                    PartnerAvatar(
+                        name = creatorMember.firstName.ifBlank { creatorMember.displayName },
+                        photoUrl = creatorMember.photoUrl,
+                        colorId = creatorMember.colorId,
+                        size = 18.dp,
+                        borderWidth = 1.dp,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.item_created_by_label,
+                            if (creatorMember.isMe) {
+                                stringResource(R.string.item_assignee_me)
+                            } else {
+                                creatorMember.firstName.ifBlank { creatorMember.displayName }
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             if (isPrivateList) {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
@@ -316,9 +379,13 @@ fun ItemEditorSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = {
-                    title = it.take(200)
-                    showTitleError = false
+                    if (!isReadOnly) {
+                        title = it.take(200)
+                        showTitleError = false
+                    }
                 },
+                enabled = !isReadOnly,
+                readOnly = isReadOnly,
                 label = { Text(stringResource(R.string.item_title_label)) },
                 placeholder = { Text(stringResource(R.string.item_title_placeholder)) },
                 isError = showTitleError,
@@ -338,7 +405,9 @@ fun ItemEditorSheet(
             // Notes
             OutlinedTextField(
                 value = notes,
-                onValueChange = { notes = it.take(2000) },
+                onValueChange = { if (!isReadOnly) notes = it.take(2000) },
+                enabled = !isReadOnly,
+                readOnly = isReadOnly,
                 label = { Text(stringResource(R.string.item_notes_label)) },
                 placeholder = { Text(stringResource(R.string.item_notes_placeholder)) },
                 minLines = 2,
@@ -369,85 +438,87 @@ fun ItemEditorSheet(
                     )
                 }
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FilterChip(
-                        selected = dueDateMillis != null && isDayOffset(dueDateMillis!!, 0),
-                        onClick = {
-                            dueDateMillis = dayAtHourMillis(0, dueDateMillis, hasDueTime)
-                        },
-                        label = { Text(stringResource(R.string.item_due_today)) },
-                        shape = MaterialTheme.shapes.medium,
-                    )
-                    FilterChip(
-                        selected = dueDateMillis != null && isDayOffset(dueDateMillis!!, 1),
-                        onClick = {
-                            dueDateMillis = dayAtHourMillis(1, dueDateMillis, hasDueTime)
-                        },
-                        label = { Text(stringResource(R.string.item_due_tomorrow)) },
-                        shape = MaterialTheme.shapes.medium,
-                    )
-                    FilterChip(
-                        selected = dueDateMillis != null,
-                        onClick = { showDatePicker = true },
-                        label = { Text(stringResource(R.string.item_due_pick_date)) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.CalendarToday,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        },
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.testTag("item_editor_pick_date_chip"),
-                    )
-                    FilterChip(
-                        selected = hasDueTime,
-                        onClick = { showTimePicker = true },
-                        label = {
-                            Text(
-                                stringResource(
-                                    if (hasDueTime) R.string.item_due_change_time else R.string.item_due_add_time,
-                                ),
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.AccessTime,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        },
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.testTag("item_editor_pick_time_chip"),
-                    )
-                    if (hasDueTime) {
+                if (!isReadOnly) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         FilterChip(
-                            selected = false,
-                            onClick = { hasDueTime = false },
-                            label = { Text(stringResource(R.string.item_due_clear_time)) },
+                            selected = dueDateMillis != null && isDayOffset(dueDateMillis!!, 0),
+                            onClick = {
+                                dueDateMillis = dayAtHourMillis(0, dueDateMillis, hasDueTime)
+                            },
+                            label = { Text(stringResource(R.string.item_due_today)) },
                             shape = MaterialTheme.shapes.medium,
                         )
-                    }
-                    if (dueDateMillis != null) {
                         FilterChip(
-                            selected = false,
+                            selected = dueDateMillis != null && isDayOffset(dueDateMillis!!, 1),
                             onClick = {
-                                dueDateMillis = null
-                                hasDueTime = false
+                                dueDateMillis = dayAtHourMillis(1, dueDateMillis, hasDueTime)
                             },
-                            label = { Text(stringResource(R.string.item_due_clear)) },
+                            label = { Text(stringResource(R.string.item_due_tomorrow)) },
+                            shape = MaterialTheme.shapes.medium,
+                        )
+                        FilterChip(
+                            selected = dueDateMillis != null,
+                            onClick = { showDatePicker = true },
+                            label = { Text(stringResource(R.string.item_due_pick_date)) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Outlined.Close,
+                                    imageVector = Icons.Outlined.CalendarToday,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
                             },
                             shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.testTag("item_editor_pick_date_chip"),
                         )
+                        FilterChip(
+                            selected = hasDueTime,
+                            onClick = { showTimePicker = true },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        if (hasDueTime) R.string.item_due_change_time else R.string.item_due_add_time,
+                                    ),
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.AccessTime,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.testTag("item_editor_pick_time_chip"),
+                        )
+                        if (hasDueTime) {
+                            FilterChip(
+                                selected = false,
+                                onClick = { hasDueTime = false },
+                                label = { Text(stringResource(R.string.item_due_clear_time)) },
+                                shape = MaterialTheme.shapes.medium,
+                            )
+                        }
+                        if (dueDateMillis != null) {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    dueDateMillis = null
+                                    hasDueTime = false
+                                },
+                                label = { Text(stringResource(R.string.item_due_clear)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                shape = MaterialTheme.shapes.medium,
+                            )
+                        }
                     }
                 }
             }
@@ -500,20 +571,22 @@ fun ItemEditorSheet(
                             }
                         }
 
-                        FilledTonalButton(
-                            onClick = { onAddReminderClick(dueDateMillis) },
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier
-                                .height(40.dp)
-                                .testTag("item_editor_add_reminder_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(text = stringResource(R.string.item_reminders_add))
+                        if (!isReadOnly) {
+                            FilledTonalButton(
+                                onClick = { onAddReminderClick(dueDateMillis) },
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .testTag("item_editor_add_reminder_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(text = stringResource(R.string.item_reminders_add))
+                            }
                         }
                     }
 
@@ -539,7 +612,7 @@ fun ItemEditorSheet(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(MaterialTheme.shapes.large)
-                                        .clickable { onEditReminderClick(reminder) }
+                                        .clickable(enabled = !isReadOnly) { onEditReminderClick(reminder) }
                                         .testTag("item_reminder_row_${reminder.id}"),
                                 ) {
                                     Row(
@@ -648,16 +721,18 @@ fun ItemEditorSheet(
                                             }
                                         }
 
-                                        IconButton(
-                                            onClick = { onDeleteReminderClick(reminder) },
-                                            modifier = Modifier.testTag("item_reminder_delete_${reminder.id}"),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.DeleteOutline,
-                                                contentDescription = stringResource(R.string.cd_delete_reminder),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(20.dp),
-                                            )
+                                        if (!isReadOnly) {
+                                            IconButton(
+                                                onClick = { onDeleteReminderClick(reminder) },
+                                                modifier = Modifier.testTag("item_reminder_delete_${reminder.id}"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.DeleteOutline,
+                                                    contentDescription = stringResource(R.string.cd_delete_reminder),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -667,7 +742,10 @@ fun ItemEditorSheet(
                 }
             }
 
-            // User tag selector (Me / Partner / Both)
+            // User tag selector (Me / Partner / Both / Any list member)
+            val extraAssigneeMembers = remember(memberOptions) {
+                memberOptions.filter { !it.isMe && !it.isPartner }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = stringResource(R.string.item_assignee_label),
@@ -678,10 +756,25 @@ fun ItemEditorSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val isMeOnly = assignedToUids == listOf(myProfile.uid)
+                    val isMeSelected = if (extraAssigneeMembers.isEmpty()) {
+                        assignedToUids == listOf(myProfile.uid)
+                    } else {
+                        myProfile.uid in assignedToUids
+                    }
                     FilterChip(
-                        selected = isMeOnly,
-                        onClick = { assignedToUids = listOf(myProfile.uid) },
+                        selected = isMeSelected,
+                        enabled = !isReadOnly,
+                        onClick = {
+                            if (extraAssigneeMembers.isEmpty()) {
+                                assignedToUids = listOf(myProfile.uid)
+                            } else {
+                                assignedToUids = if (isMeSelected && assignedToUids.size > 1) {
+                                    assignedToUids - myProfile.uid
+                                } else {
+                                    (assignedToUids + myProfile.uid).distinct()
+                                }
+                            }
+                        },
                         label = { Text(stringResource(R.string.item_assignee_me)) },
                         leadingIcon = {
                             PartnerAvatar(
@@ -697,12 +790,27 @@ fun ItemEditorSheet(
                     )
 
                     if (showPartnerOptions && partner != null) {
-                        val isPartnerOnly = assignedToUids == listOf(partner.uid)
+                        val isPartnerOnly = if (extraAssigneeMembers.isEmpty()) {
+                            assignedToUids == listOf(partner.uid)
+                        } else {
+                            partner.uid in assignedToUids
+                        }
                         val isBoth = myProfile.uid in assignedToUids && partner.uid in assignedToUids
 
                         FilterChip(
                             selected = isPartnerOnly,
-                            onClick = { assignedToUids = listOf(partner.uid) },
+                            enabled = !isReadOnly,
+                            onClick = {
+                                if (extraAssigneeMembers.isEmpty()) {
+                                    assignedToUids = listOf(partner.uid)
+                                } else {
+                                    assignedToUids = if (isPartnerOnly && assignedToUids.size > 1) {
+                                        assignedToUids - partner.uid
+                                    } else {
+                                        (assignedToUids + partner.uid).distinct()
+                                    }
+                                }
+                            },
                             label = {
                                 Text(stringResource(R.string.item_assignee_partner, partner.firstName))
                             },
@@ -719,13 +827,46 @@ fun ItemEditorSheet(
                             modifier = Modifier.testTag("item_assign_partner"),
                         )
 
-                        FilterChip(
-                            selected = isBoth,
-                            onClick = { assignedToUids = listOf(myProfile.uid, partner.uid) },
-                            label = { Text(stringResource(R.string.item_assignee_both)) },
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.testTag("item_assign_both"),
-                        )
+                        if (extraAssigneeMembers.isEmpty()) {
+                            FilterChip(
+                                selected = isBoth,
+                                enabled = !isReadOnly,
+                                onClick = { assignedToUids = listOf(myProfile.uid, partner.uid) },
+                                label = { Text(stringResource(R.string.item_assignee_both)) },
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier.testTag("item_assign_both"),
+                            )
+                        }
+                    }
+
+                    if (!isPrivateList) {
+                        extraAssigneeMembers.forEach { member ->
+                            val isMemberSelected = member.uid in assignedToUids
+                            val labelName = member.firstName.ifBlank { member.displayName }
+                            FilterChip(
+                                selected = isMemberSelected,
+                                enabled = !isReadOnly,
+                                onClick = {
+                                    assignedToUids = if (isMemberSelected && assignedToUids.size > 1) {
+                                        assignedToUids - member.uid
+                                    } else {
+                                        (assignedToUids + member.uid).distinct()
+                                    }
+                                },
+                                label = { Text(labelName) },
+                                leadingIcon = {
+                                    PartnerAvatar(
+                                        name = labelName,
+                                        photoUrl = member.photoUrl,
+                                        colorId = member.colorId,
+                                        size = 20.dp,
+                                        borderWidth = 1.5.dp,
+                                    )
+                                },
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier.testTag("item_assign_member_${member.uid}"),
+                            )
+                        }
                     }
                 }
             }
@@ -741,6 +882,7 @@ fun ItemEditorSheet(
                     ItemPriority.entries.forEachIndexed { index, level ->
                         SegmentedButton(
                             selected = priority == level,
+                            enabled = !isReadOnly,
                             onClick = { priority = level },
                             shape = SegmentedButtonDefaults.itemShape(
                                 index = index,
@@ -758,7 +900,7 @@ fun ItemEditorSheet(
             }
 
             // Phase 5: Per-item "Notify on activity" toggle
-            if (memberOptions.isNotEmpty()) {
+            if (!isReadOnly && memberOptions.isNotEmpty()) {
                 ActivityNotifySection(
                     isListLevel = false,
                     isPrivateList = isPrivateList,
@@ -770,70 +912,74 @@ fun ItemEditorSheet(
                 )
             }
 
-            // Action buttons
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(
-                    onClick = { onDelete(item) },
-                    enabled = !isSaving,
-                    shape = MaterialTheme.shapes.large,
+            // Action buttons (hidden for read-only viewers)
+            if (!isReadOnly) {
+                Row(
                     modifier = Modifier
-                        .height(50.dp)
-                        .testTag("item_editor_delete_button"),
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.list_delete_confirm),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                Button(
-                    onClick = {
-                        if (title.trim().isEmpty()) {
-                            showTitleError = true
-                        } else {
-                            val ts = dueDateMillis?.let { Timestamp(Date(it)) }
-                            onSave(
-                                title.trim(),
-                                notes.trim(),
-                                ts,
-                                ts != null && hasDueTime,
-                                assignedToUids,
-                                priority,
-                                !isPrivateList && notifyOnActivity,
-                                if (!isPrivateList && notifyOnActivity) activityNotifyUids else emptyList(),
-                            )
-                        }
-                    },
-                    enabled = !isSaving,
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                        .testTag("item_editor_save_button"),
-                ) {
-                    if (isSaving) {
-                        CircularProgressIndicator(
+                    OutlinedButton(
+                        onClick = { onDelete(item) },
+                        enabled = !isSaving,
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier
+                            .height(50.dp)
+                            .testTag("item_editor_delete_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = 2.dp,
                         )
-                    } else {
-                        Text(text = stringResource(R.string.item_save_button))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.list_delete_confirm),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            if (title.trim().isEmpty()) {
+                                showTitleError = true
+                            } else {
+                                val ts = dueDateMillis?.let { Timestamp(Date(it)) }
+                                onSave(
+                                    title.trim(),
+                                    TonalNotesHelpers.withParentId(notes.trim(), preservedParentId),
+                                    ts,
+                                    ts != null && hasDueTime,
+                                    assignedToUids,
+                                    priority,
+                                    !isPrivateList && notifyOnActivity,
+                                    if (!isPrivateList && notifyOnActivity) activityNotifyUids else emptyList(),
+                                )
+                            }
+                        },
+                        enabled = !isSaving,
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .testTag("item_editor_save_button"),
+                    ) {
+                        if (isSaving) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Text(text = stringResource(R.string.item_save_button))
+                        }
                     }
                 }
+            } else {
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }

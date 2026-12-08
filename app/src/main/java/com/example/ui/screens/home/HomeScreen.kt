@@ -38,8 +38,15 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material.icons.Icons
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.outlined.GroupAdd
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -52,9 +59,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -137,6 +146,7 @@ fun HomeScreen(
     onOpenRequests: () -> Unit = {},
     hidePrivatePreviews: Boolean = false,
     onShareList: (SharedList) -> Unit = {},
+    onOpenImportList: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -152,7 +162,8 @@ fun HomeScreen(
     val firstName = sessionData.profile.firstName
         .ifBlank { stringResource(R.string.greeting_fallback_name) }
     val expandedGreeting = stringResource(greetingPeriod.greetingRes, firstName)
-    val partner = sessionData.couple?.otherPartner(sessionData.profile.uid)
+    val isSoloMode = sessionData.profile.isSoloMode()
+    val partner = if (isSoloMode) null else sessionData.couple?.otherPartner(sessionData.profile.uid)
 
     var greetingEntered by remember { mutableStateOf(reduceMotion) }
     LaunchedEffect(Unit) { greetingEntered = true }
@@ -172,9 +183,20 @@ fun HomeScreen(
     var pendingDeleteList by remember { mutableStateOf<SharedList?>(null) }
     var showBulkCategoryDialog by remember { mutableStateOf(false) }
     var showBulkDeleteDialog by remember { mutableStateOf(false) }
+    var isFabMenuExpanded by remember { mutableStateOf(false) }
     val duplicateSuffix = stringResource(R.string.list_duplicate_suffix)
 
-    BackHandler(enabled = listsActionState.isSelectionMode) {
+    LaunchedEffect(listsActionState.isSelectionMode, listsActionState.isSearchActive) {
+        if (listsActionState.isSelectionMode || listsActionState.isSearchActive) {
+            isFabMenuExpanded = false
+        }
+    }
+
+    BackHandler(enabled = isFabMenuExpanded) {
+        isFabMenuExpanded = false
+    }
+
+    BackHandler(enabled = listsActionState.isSelectionMode && !isFabMenuExpanded) {
         onClearSelection()
     }
 
@@ -301,28 +323,6 @@ fun HomeScreen(
                 .testTag("home_screen"),
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            floatingActionButton = {
-                AnimatedVisibility(
-                    visible = !listsActionState.isSelectionMode,
-                    enter = fadeIn(JustUsMotion.fastTween(reduceMotion)) + scaleIn(initialScale = 0.86f),
-                    exit = fadeOut(JustUsMotion.fastTween(reduceMotion)) + scaleOut(targetScale = 0.86f),
-                ) {
-                    ExtendedFloatingActionButton(
-                        onClick = onOpenCreateList,
-                        expanded = isFabExpanded,
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                            )
-                        },
-                        text = { Text(text = stringResource(R.string.home_fab_new_list)) },
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.testTag("home_new_list_fab"),
-                    )
-                }
-            },
             topBar = {
                 AnimatedContent(
                     targetState = listsActionState.isSelectionMode,
@@ -373,8 +373,8 @@ fun HomeScreen(
                                             } else {
                                                 (fadeIn(JustUsMotion.fastTween(false)) +
                                                     slideInVertically(JustUsMotion.fastTween(false)) { it / 4 }) togetherWith
-                                                    (fadeOut(JustUsMotion.fastTween(false, 120)) +
-                                                        slideOutVertically(JustUsMotion.fastTween(false, 120)) { -it / 4 })
+                                                    (fadeOut(JustUsMotion.fastTween(false, 150)) +
+                                                        slideOutVertically(JustUsMotion.fastTween(false, 150)) { -it / 4 })
                                             }
                                         },
                                         label = "home_greeting_transition",
@@ -389,38 +389,40 @@ fun HomeScreen(
                                 }
                             },
                             actions = {
-                                IconButton(
-                                    onClick = onOpenRequests,
-                                    modifier = Modifier.testTag("home_requests_button"),
-                                ) {
-                                    BadgedBox(
-                                        badge = {
-                                            if (pendingRequestsBadgeCount > 0) {
-                                                Badge(
-                                                    modifier = Modifier.testTag("home_requests_badge"),
-                                                ) {
-                                                    Text(
-                                                        text = if (pendingRequestsBadgeCount > 99) {
-                                                            "99+"
-                                                        } else {
-                                                            "$pendingRequestsBadgeCount"
-                                                        },
-                                                    )
-                                                }
-                                            }
-                                        },
+                                if (!isSoloMode || pendingRequestsBadgeCount > 0) {
+                                    IconButton(
+                                        onClick = onOpenRequests,
+                                        modifier = Modifier.testTag("home_requests_button"),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.GroupAdd,
-                                            contentDescription = if (pendingRequestsBadgeCount > 0) {
-                                                stringResource(
-                                                    R.string.cd_pending_requests_badge,
-                                                    pendingRequestsBadgeCount,
-                                                )
-                                            } else {
-                                                stringResource(R.string.cd_open_requests)
+                                        BadgedBox(
+                                            badge = {
+                                                if (pendingRequestsBadgeCount > 0) {
+                                                    Badge(
+                                                        modifier = Modifier.testTag("home_requests_badge"),
+                                                    ) {
+                                                        Text(
+                                                            text = if (pendingRequestsBadgeCount > 99) {
+                                                                "99+"
+                                                            } else {
+                                                                "$pendingRequestsBadgeCount"
+                                                            },
+                                                        )
+                                                    }
+                                                }
                                             },
-                                        )
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.GroupAdd,
+                                                contentDescription = if (pendingRequestsBadgeCount > 0) {
+                                                    stringResource(
+                                                        R.string.cd_pending_requests_badge,
+                                                        pendingRequestsBadgeCount,
+                                                    )
+                                                } else {
+                                                    stringResource(R.string.cd_open_requests)
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                                 HomeViewModeSegmentedButton(
@@ -472,6 +474,7 @@ fun HomeScreen(
                     archivedCount = archivedCount,
                     myColorId = sessionData.profile.resolvedColorId(),
                     partner = partner,
+                    isSoloMode = isSoloMode,
                     onClearCategories = onClearCategoryFilters,
                     onToggleCategory = onToggleCategoryFilter,
                     onSelectScopeFilter = onSelectScopeFilter,
@@ -484,7 +487,8 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 // Main content area with animated cross-fade / shared-axis transition across the 4 view modes
-                val showPartnerSection = listsActionState.scopeFilter != ListScopeFilter.ARCHIVED &&
+                val showPartnerSection = !isSoloMode &&
+                    listsActionState.scopeFilter != ListScopeFilter.ARCHIVED &&
                     listsActionState.searchQuery.isBlank()
 
                 when (listsUiState) {
@@ -569,7 +573,7 @@ fun HomeScreen(
                                         verticalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
                                         if (showPartnerSection) {
-                                            item(key = "list_partner_section") {
+                                            item(key = "list_partner_section", contentType = "partner_section") {
                                                 HomePartnerStatusSection(
                                                     sessionData = sessionData,
                                                     actionState = actionState,
@@ -583,26 +587,32 @@ fun HomeScreen(
                                         }
 
                                         if (allLists.isEmpty()) {
-                                            item(key = "list_empty_all") {
+                                            item(key = "list_empty_all", contentType = "empty_state") {
                                                 HomeFirstListEmptyBlock(
                                                     isPaired = sessionData.couple != null,
+                                                    isSoloMode = isSoloMode,
                                                     onOpenCreateList = onOpenCreateList,
                                                 )
                                             }
                                         } else if (filteredSummaries.isEmpty()) {
-                                            item(key = "list_empty_filtered") {
+                                            item(key = "list_empty_filtered", contentType = "empty_state") {
                                                 HomeFilteredEmptyBlock(onClearFilters = onClearAllFilters)
                                             }
                                         } else {
                                             if (pinnedSummaries.isNotEmpty()) {
-                                                item(key = "list_header_pinned") {
+                                                item(key = "list_header_pinned", contentType = "section_header") {
                                                     HomeSectionHeader(text = stringResource(R.string.home_section_pinned))
                                                 }
                                                 items(
                                                     items = pinnedSummaries,
                                                     key = { "row_pinned_${it.list.id}" },
+                                                    contentType = { "list_row_card" },
                                                 ) { summary ->
                                                     val canManage = summary.list.isPartnerForUser(
+                                                        sessionData.profile.uid,
+                                                        sessionData.couple,
+                                                    )
+                                                    val isViewer = summary.list.isViewerForUser(
                                                         sessionData.profile.uid,
                                                         sessionData.couple,
                                                     )
@@ -611,6 +621,7 @@ fun HomeScreen(
                                                         isSelected = summary.list.id in listsActionState.selectedListIds,
                                                         isSelectionMode = listsActionState.isSelectionMode,
                                                         canManageList = canManage,
+                                                        isViewer = isViewer,
                                                         pendingRequestCount = pendingRequestsByListId[summary.list.id] ?: 0,
                                                         onPendingChipClick = onOpenRequests,
                                                         onClick = { handleCardClick(summary.list) },
@@ -621,13 +632,13 @@ fun HomeScreen(
                                                         onToggleArchive = { onToggleArchiveList(summary.list) },
                                                         onDelete = { pendingDeleteList = summary.list },
                                                         onShare = { onShareList(summary.list) },
-                                                        modifier = Modifier.animateItem(),
+                                                        modifier = if (reduceMotion) Modifier else Modifier.animateItem(),
                                                     )
                                                 }
                                             }
 
                                             if (regularSummaries.isNotEmpty()) {
-                                                item(key = "list_header_regular") {
+                                                item(key = "list_header_regular", contentType = "section_header") {
                                                     HomeSectionHeader(
                                                         text = stringResource(
                                                             if (listsActionState.scopeFilter == ListScopeFilter.ARCHIVED) {
@@ -641,8 +652,13 @@ fun HomeScreen(
                                                 items(
                                                     items = regularSummaries,
                                                     key = { "row_${it.list.id}" },
+                                                    contentType = { "list_row_card" },
                                                 ) { summary ->
                                                     val canManage = summary.list.isPartnerForUser(
+                                                        sessionData.profile.uid,
+                                                        sessionData.couple,
+                                                    )
+                                                    val isViewer = summary.list.isViewerForUser(
                                                         sessionData.profile.uid,
                                                         sessionData.couple,
                                                     )
@@ -651,6 +667,7 @@ fun HomeScreen(
                                                         isSelected = summary.list.id in listsActionState.selectedListIds,
                                                         isSelectionMode = listsActionState.isSelectionMode,
                                                         canManageList = canManage,
+                                                        isViewer = isViewer,
                                                         pendingRequestCount = pendingRequestsByListId[summary.list.id] ?: 0,
                                                         onPendingChipClick = onOpenRequests,
                                                         onClick = { handleCardClick(summary.list) },
@@ -661,13 +678,13 @@ fun HomeScreen(
                                                         onToggleArchive = { onToggleArchiveList(summary.list) },
                                                         onDelete = { pendingDeleteList = summary.list },
                                                         onShare = { onShareList(summary.list) },
-                                                        modifier = Modifier.animateItem(),
+                                                        modifier = if (reduceMotion) Modifier else Modifier.animateItem(),
                                                     )
                                                 }
                                             }
                                         }
 
-                                        item(key = "list_bottom_spacer") {
+                                        item(key = "list_bottom_spacer", contentType = "bottom_spacer") {
                                             Spacer(modifier = Modifier.height(88.dp))
                                         }
                                     }
@@ -709,6 +726,7 @@ fun HomeScreen(
                                             ) {
                                                 HomeFirstListEmptyBlock(
                                                     isPaired = sessionData.couple != null,
+                                                    isSoloMode = isSoloMode,
                                                     onOpenCreateList = onOpenCreateList,
                                                 )
                                             }
@@ -730,8 +748,13 @@ fun HomeScreen(
                                                 gridItems(
                                                     items = pinnedSummaries,
                                                     key = { "grid_pinned_${it.list.id}" },
+                                                    contentType = { "grid_card" },
                                                 ) { summary ->
                                                     val canManage = summary.list.isPartnerForUser(
+                                                        sessionData.profile.uid,
+                                                        sessionData.couple,
+                                                    )
+                                                    val isViewer = summary.list.isViewerForUser(
                                                         sessionData.profile.uid,
                                                         sessionData.couple,
                                                     )
@@ -740,6 +763,7 @@ fun HomeScreen(
                                                         isSelected = summary.list.id in listsActionState.selectedListIds,
                                                         isSelectionMode = listsActionState.isSelectionMode,
                                                         canManageList = canManage,
+                                                        isViewer = isViewer,
                                                         pendingRequestCount = pendingRequestsByListId[summary.list.id] ?: 0,
                                                         onPendingChipClick = onOpenRequests,
                                                         onClick = { handleCardClick(summary.list) },
@@ -750,7 +774,7 @@ fun HomeScreen(
                                                         onToggleArchive = { onToggleArchiveList(summary.list) },
                                                         onDelete = { pendingDeleteList = summary.list },
                                                         onShare = { onShareList(summary.list) },
-                                                        modifier = Modifier.animateItem(),
+                                                        modifier = if (reduceMotion) Modifier else Modifier.animateItem(),
                                                     )
                                                 }
                                             }
@@ -759,6 +783,7 @@ fun HomeScreen(
                                                 item(
                                                     key = "grid_header_regular",
                                                     span = { GridItemSpan(maxLineSpan) },
+                                                    contentType = "section_header",
                                                 ) {
                                                     HomeSectionHeader(
                                                         text = stringResource(
@@ -773,8 +798,13 @@ fun HomeScreen(
                                                 gridItems(
                                                     items = regularSummaries,
                                                     key = { "grid_${it.list.id}" },
+                                                    contentType = { "grid_card" },
                                                 ) { summary ->
                                                     val canManage = summary.list.isPartnerForUser(
+                                                        sessionData.profile.uid,
+                                                        sessionData.couple,
+                                                    )
+                                                    val isViewer = summary.list.isViewerForUser(
                                                         sessionData.profile.uid,
                                                         sessionData.couple,
                                                     )
@@ -783,6 +813,7 @@ fun HomeScreen(
                                                         isSelected = summary.list.id in listsActionState.selectedListIds,
                                                         isSelectionMode = listsActionState.isSelectionMode,
                                                         canManageList = canManage,
+                                                        isViewer = isViewer,
                                                         pendingRequestCount = pendingRequestsByListId[summary.list.id] ?: 0,
                                                         onPendingChipClick = onOpenRequests,
                                                         onClick = { handleCardClick(summary.list) },
@@ -793,7 +824,7 @@ fun HomeScreen(
                                                         onToggleArchive = { onToggleArchiveList(summary.list) },
                                                         onDelete = { pendingDeleteList = summary.list },
                                                         onShare = { onShareList(summary.list) },
-                                                        modifier = Modifier.animateItem(),
+                                                        modifier = if (reduceMotion) Modifier else Modifier.animateItem(),
                                                     )
                                                 }
                                             }
@@ -802,6 +833,7 @@ fun HomeScreen(
                                         item(
                                             key = "grid_bottom_spacer",
                                             span = { GridItemSpan(maxLineSpan) },
+                                            contentType = "bottom_spacer",
                                         ) {
                                             Spacer(modifier = Modifier.height(88.dp))
                                         }
@@ -844,6 +876,7 @@ fun HomeScreen(
                                             ) {
                                                 HomeFirstListEmptyBlock(
                                                     isPaired = sessionData.couple != null,
+                                                    isSoloMode = isSoloMode,
                                                     onOpenCreateList = onOpenCreateList,
                                                 )
                                             }
@@ -865,8 +898,13 @@ fun HomeScreen(
                                                 staggeredItems(
                                                     items = pinnedSummaries,
                                                     key = { "keep_pinned_${it.list.id}" },
+                                                    contentType = { "keep_card" },
                                                 ) { summary ->
                                                     val canManage = summary.list.isPartnerForUser(
+                                                        sessionData.profile.uid,
+                                                        sessionData.couple,
+                                                    )
+                                                    val isViewer = summary.list.isViewerForUser(
                                                         sessionData.profile.uid,
                                                         sessionData.couple,
                                                     )
@@ -875,6 +913,7 @@ fun HomeScreen(
                                                         isSelected = summary.list.id in listsActionState.selectedListIds,
                                                         isSelectionMode = listsActionState.isSelectionMode,
                                                         canManageList = canManage,
+                                                        isViewer = isViewer,
                                                         hidePrivatePreview = hidePrivatePreviews && summary.list.isPrivate,
                                                         pendingRequestCount = pendingRequestsByListId[summary.list.id] ?: 0,
                                                         onPendingChipClick = onOpenRequests,
@@ -887,7 +926,7 @@ fun HomeScreen(
                                                         onToggleArchive = { onToggleArchiveList(summary.list) },
                                                         onDelete = { pendingDeleteList = summary.list },
                                                         onShare = { onShareList(summary.list) },
-                                                        modifier = Modifier.animateItem(),
+                                                        modifier = if (reduceMotion) Modifier else Modifier.animateItem(),
                                                     )
                                                 }
                                             }
@@ -896,6 +935,7 @@ fun HomeScreen(
                                                 item(
                                                     key = "keep_header_regular",
                                                     span = StaggeredGridItemSpan.FullLine,
+                                                    contentType = "section_header",
                                                 ) {
                                                     HomeSectionHeader(
                                                         text = stringResource(
@@ -910,8 +950,13 @@ fun HomeScreen(
                                                 staggeredItems(
                                                     items = regularSummaries,
                                                     key = { "keep_${it.list.id}" },
+                                                    contentType = { "keep_card" },
                                                 ) { summary ->
                                                     val canManage = summary.list.isPartnerForUser(
+                                                        sessionData.profile.uid,
+                                                        sessionData.couple,
+                                                    )
+                                                    val isViewer = summary.list.isViewerForUser(
                                                         sessionData.profile.uid,
                                                         sessionData.couple,
                                                     )
@@ -920,6 +965,7 @@ fun HomeScreen(
                                                         isSelected = summary.list.id in listsActionState.selectedListIds,
                                                         isSelectionMode = listsActionState.isSelectionMode,
                                                         canManageList = canManage,
+                                                        isViewer = isViewer,
                                                         hidePrivatePreview = hidePrivatePreviews && summary.list.isPrivate,
                                                         pendingRequestCount = pendingRequestsByListId[summary.list.id] ?: 0,
                                                         onPendingChipClick = onOpenRequests,
@@ -932,7 +978,7 @@ fun HomeScreen(
                                                         onToggleArchive = { onToggleArchiveList(summary.list) },
                                                         onDelete = { pendingDeleteList = summary.list },
                                                         onShare = { onShareList(summary.list) },
-                                                        modifier = Modifier.animateItem(),
+                                                        modifier = if (reduceMotion) Modifier else Modifier.animateItem(),
                                                     )
                                                 }
                                             }
@@ -941,6 +987,7 @@ fun HomeScreen(
                                         item(
                                             key = "keep_bottom_spacer",
                                             span = StaggeredGridItemSpan.FullLine,
+                                            contentType = "bottom_spacer",
                                         ) {
                                             Spacer(modifier = Modifier.height(88.dp))
                                         }
@@ -950,6 +997,106 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Expandable "+" FAB quick-add menu scrim + options ("New list" & "Import list")
+        AnimatedVisibility(
+            visible = isFabMenuExpanded && !listsActionState.isSelectionMode && !listsActionState.isSearchActive,
+            enter = fadeIn(JustUsMotion.fastTween(reduceMotion)),
+            exit = fadeOut(JustUsMotion.fastTween(reduceMotion)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.36f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { isFabMenuExpanded = false },
+                    ),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = !listsActionState.isSelectionMode && !listsActionState.isSearchActive,
+            enter = fadeIn(JustUsMotion.fastTween(reduceMotion)) + scaleIn(initialScale = 0.86f),
+            exit = fadeOut(JustUsMotion.fastTween(reduceMotion)) + scaleOut(targetScale = 0.86f),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AnimatedVisibility(
+                    visible = isFabMenuExpanded,
+                    enter = if (reduceMotion) {
+                        fadeIn(JustUsMotion.fastTween(true))
+                    } else {
+                        fadeIn(JustUsMotion.fastTween(false)) +
+                            slideInVertically(JustUsMotion.fastTween(false)) { it / 2 }
+                    },
+                    exit = if (reduceMotion) {
+                        fadeOut(JustUsMotion.fastTween(true))
+                    } else {
+                        fadeOut(JustUsMotion.fastTween(false, 140)) +
+                            slideOutVertically(JustUsMotion.fastTween(false, 140)) { it / 2 }
+                    },
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        HomeFabMenuOptionPill(
+                            label = stringResource(R.string.home_fab_import_list),
+                            icon = Icons.Outlined.UploadFile,
+                            onClick = {
+                                isFabMenuExpanded = false
+                                onOpenImportList()
+                            },
+                            modifier = Modifier.testTag("home_import_list_fab_option"),
+                        )
+                        HomeFabMenuOptionPill(
+                            label = stringResource(R.string.home_fab_new_list),
+                            icon = Icons.Rounded.Add,
+                            onClick = {
+                                isFabMenuExpanded = false
+                                onOpenCreateList()
+                            },
+                            modifier = Modifier.testTag("home_create_list_fab_option"),
+                        )
+                    }
+                }
+
+                ExtendedFloatingActionButton(
+                    onClick = { isFabMenuExpanded = !isFabMenuExpanded },
+                    expanded = isFabExpanded && !isFabMenuExpanded,
+                    icon = {
+                        Icon(
+                            imageVector = if (isFabMenuExpanded) Icons.Rounded.Close else Icons.Rounded.Add,
+                            contentDescription = if (isFabMenuExpanded) {
+                                stringResource(R.string.cd_close_fab_menu)
+                            } else {
+                                stringResource(R.string.home_fab_new_list)
+                            },
+                        )
+                    },
+                    text = { Text(text = stringResource(R.string.home_fab_new_list)) },
+                    containerColor = if (isFabMenuExpanded) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                    contentColor = if (isFabMenuExpanded) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    },
+                    modifier = Modifier.testTag("home_new_list_fab"),
+                )
             }
         }
 
@@ -984,6 +1131,42 @@ fun HomeScreen(
 }
 
 @Composable
+private fun HomeFabMenuOptionPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 4.dp,
+        tonalElevation = 3.dp,
+        modifier = modifier.minimumInteractiveComponentSize(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 13.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
 private fun HomeSectionHeader(text: String) {
     Text(
         text = text,
@@ -996,6 +1179,7 @@ private fun HomeSectionHeader(text: String) {
 @Composable
 private fun HomeFirstListEmptyBlock(
     isPaired: Boolean,
+    isSoloMode: Boolean = false,
     onOpenCreateList: () -> Unit,
 ) {
     Column(
@@ -1005,7 +1189,7 @@ private fun HomeFirstListEmptyBlock(
         JustUsEmptyState(
             title = stringResource(R.string.home_empty_title),
             subtitle = stringResource(R.string.home_empty_subtitle),
-            badgeText = if (!isPaired) stringResource(R.string.home_personal_mode_badge) else null,
+            badgeText = if (!isPaired && !isSoloMode) stringResource(R.string.home_personal_mode_badge) else null,
             customVisual = {
                 Image(
                     painter = painterResource(id = R.drawable.img_empty_lists),

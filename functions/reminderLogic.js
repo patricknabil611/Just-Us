@@ -161,7 +161,11 @@ function buildNotificationDocText(data, options = {}) {
     data.type === "approval_approved" ||
     data.type === "approval_rejected" ||
     data.type === "collaborator_invited" ||
-    data.type === "member_removed";
+    data.type === "member_removed" ||
+    data.type === "member_role_changed" ||
+    data.type === "solo_member_added" ||
+    data.type === "solo_access_requested" ||
+    data.type === "partner_switched_solo";
   if (options.hideContent === true) {
     return {
       title: "Just Us",
@@ -174,6 +178,9 @@ function buildNotificationDocText(data, options = {}) {
   const listTitle = data.listTitle || "a shared list";
   const itemTitle = data.itemTitle || "an item";
   const target = data.targetEmail || "a collaborator";
+  const roleLabel = String(data.memberRole || "editor").toLowerCase() === "viewer"
+    ? "Can view"
+    : "Can edit";
 
   switch (data.type) {
     case "approval_requested":
@@ -204,6 +211,30 @@ function buildNotificationDocText(data, options = {}) {
       return {
         title: "List access updated",
         body: `${actor} removed you from "${listTitle}".`,
+        channelId: "just_us_approvals",
+      };
+    case "member_role_changed":
+      return {
+        title: "List permission updated",
+        body: `${actor} changed your access to "${listTitle}" (${roleLabel}).`,
+        channelId: "just_us_approvals",
+      };
+    case "solo_member_added":
+      return {
+        title: "List shared with you",
+        body: `${actor} shared "${listTitle}" with you (${roleLabel}).`,
+        channelId: "just_us_approvals",
+      };
+    case "solo_access_requested":
+      return {
+        title: "Access requested",
+        body: `${actor} (${target}) requested access to "${listTitle}".`,
+        channelId: "just_us_approvals",
+      };
+    case "partner_switched_solo":
+      return {
+        title: "Mode changed",
+        body: `${actor} switched to Solo mode. Your shared lists are still available.`,
         channelId: "just_us_approvals",
       };
     case "item_added":

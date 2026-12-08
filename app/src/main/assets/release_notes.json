@@ -1,5 +1,100 @@
 [
   {
+    "versionName": "26.06.26.4",
+    "versionCode": 10,
+    "date": "2026-12-08",
+    "new": [
+      "Redesigned the list screen in a warm \"Tonal Notes\" style with inline-editable title and progress ring, instant All / You / Partner / Done filter chips, soft blue and pink tonal row tints, 1-level sub-items, long-press drag reordering, swipe-to-done and swipe-to-delete with 5-second Undo, multi-line paste splitting, collapsible completed items, and a 5-action keyboard toolbar."
+    ],
+    "improved": [],
+    "fixed": []
+  },
+  {
+    "versionName": "26.06.26.3",
+    "versionCode": 9,
+    "date": "2026-12-07",
+    "new": [
+      "Import lists from Google Keep (.json, .html), Samsung Notes (.txt, .docx, .pdf), Word / Google Docs (.docx, .md, .csv), Android Share, or Paste text — parsed privately on your device.",
+      "Interactive Import Review screen: edit list names and items inline, choose New list or Add to existing list, set Private mode, dates, and user tags, drag to reorder, switch between multiple lists, and use bulk actions.",
+      "Smart duplicate detection: items already in your target list get a Duplicate badge and are unchecked automatically, including when re-importing the same file twice.",
+      "One-transaction Apply & Undo: saves your imported list and items atomically with Partner/Solo sync and approval rules, plus an \"Imported N items\" snackbar with Undo that removes only what was imported."
+    ],
+    "improved": [
+      "Hardened import parsing for large files, mixed English and Arabic (RTL) notes with dates, and Google Keep or Word notes containing images."
+    ],
+    "fixed": []
+  },
+  {
+    "versionName": "26.06.26.2",
+    "versionCode": 8,
+    "date": "2026-12-06",
+    "new": [
+      "Solo mode: use Just Us on your own without partner pairing, with all views, categories, reminders, and app lock features.",
+      "Mode selector on first open: choose Partner mode or Solo mode after signing in, with tailored onboarding pages.",
+      "Change mode anytime in Settings > Account > App mode with clear explanations and zero data loss.",
+      "Instant list sharing in Solo mode: add anyone by Google email with Can edit or Can view roles, or share a link with owner-only access approvals."
+    ],
+    "improved": [
+      "Added read-only viewer protections and flexible role switching so list owners can update permissions or remove members anytime with notifications.",
+      "Hardened Firestore security rules so Partner-shared lists always require partner approval even after switching modes."
+    ],
+    "fixed": []
+  },
+  {
+    "versionName": "26.06.26.1",
+    "versionCode": 7,
+    "date": "2026-12-03",
+    "new": [],
+    "improved": [
+      "Updated the first loading screen, sign-in, onboarding, app lock, About, and What's New screens to display the new \"Letters in Shapes\" app icon consistently in both light and dark themes."
+    ],
+    "fixed": [
+      "Fixed an immediate crash right after Google Sign-In that prevented opening the app, caused by losing the Activity context owner when applying live in-app language overrides, and hardened Google Sign-In error handling."
+    ]
+  },
+  {
+    "versionName": "26.06.26.0",
+    "versionCode": 6,
+    "date": "2026-12-03",
+    "new": [
+      "New app icon: redesigned adaptive \"Letters in Shapes\" launcher icon, Android 13+ monochrome themed icon with knocked-out letters, and matching Android 12+ splash-screen artwork."
+    ],
+    "improved": [
+      "Switched the app font to Arimo (a clean, easy-to-read Arial-compatible typeface) for English and Noto Sans Arabic for Arabic, with roomier line heights and clearer text hierarchy across every screen.",
+      "Updated the app versioning scheme to 26.06.26.0 and added full 4-part version comparison support to the in-app GitHub Releases updater.",
+      "Added a dedicated APK folder with the packaged \"Just Us - 26.06.26.0.apk\" build ready to share or upload to GitHub Releases."
+    ],
+    "fixed": []
+  },
+  {
+    "versionName": "1.3",
+    "versionCode": 5,
+    "date": "2026-12-03",
+    "new": [],
+    "improved": [
+      "Polished Material You colors across light, dark, and dynamic wallpapers so every list color, custom color, and partner badge stays crisp and easy to read (WCAG AA contrast).",
+      "Added gentle haptic feedback on checkboxes, settings switches, swipe-to-done, swipe-to-delete, and drag-to-reorder.",
+      "Sped up scrolling for large lists (500+ items) and the Agenda timeline at 90/120 Hz by virtualizing completed items, moving sorting off the main thread, and caching profile photos.",
+      "Added a subtle offline indicator pill so you can see when you are offline and know your edits will sync automatically once reconnected.",
+      "Improved accessibility with larger 48dp touch targets on card menus and timeline checkboxes."
+    ],
+    "fixed": [
+      "Fixed creating and editing lists or items while offline so dialogs close right away instead of waiting for a network reply, then sync automatically once back online.",
+      "Made \"Reduce animations\" apply consistently everywhere, including list item animations and the app lock fingerprint badge.",
+      "Tightened Firestore security rules so private lists never expose stale share links and reminders can only notify members of that list."
+    ]
+  },
+  {
+    "versionName": "1.2.1",
+    "versionCode": 4,
+    "date": "2026-12-03",
+    "new": [],
+    "improved": [
+      "Connected the in-app updater directly to the official patricknabil611/Just-Us GitHub repository for automatic release checks and APK downloads."
+    ],
+    "fixed": []
+  },
+  {
     "versionName": "1.2",
     "versionCode": 3,
     "date": "2026-12-03",

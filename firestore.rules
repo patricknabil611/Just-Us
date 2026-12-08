@@ -57,10 +57,25 @@ service cloud.firestore {
       ];
     }
 
+    function isValidAppMode(mode) {
+      return mode is string && mode in ['partner', 'solo'];
+    }
+
+    function isValidMemberRole(role) {
+      return role is string && role in ['editor', 'viewer'];
+    }
+
     function isValidOptionalPhotoUrl(data, field) {
       return !(field in data) ||
              data[field] == null ||
              (data[field] is string && data[field].size() <= 1000);
+    }
+
+    function isUserSoloMode(uid) {
+      return isValidId(uid) &&
+             exists(/databases/$(database)/documents/users/$(uid)) &&
+             ('mode' in get(/databases/$(database)/documents/users/$(uid)).data) &&
+             get(/databases/$(database)/documents/users/$(uid)).data.mode == 'solo';
     }
 
     function isCoupleMember(coupleId) {
@@ -72,6 +87,10 @@ service cloud.firestore {
 
     function coupleMemberUidsOf(coupleId) {
       return get(/databases/$(database)/documents/couples/$(coupleId)).data.memberUids;
+    }
+
+    function isSoloList(data) {
+      return !('coupleId' in data) || data.coupleId == null;
     }
 
     function canAccessListData(data) {
@@ -89,7 +108,7 @@ service cloud.firestore {
     }
 
     // Returns true if the caller is one of the two couple partners for this list
-    // (or the owner of an unpaired/private list). Extra collaborators return FALSE.
+    // (or the owner of an unpaired/Solo/private list). Extra collaborators return FALSE.
     function isListPartner(data) {
       return isSignedIn() && (
         (
@@ -99,15 +118,64 @@ service cloud.firestore {
           (data.isPrivate == false || data.ownerUid == request.auth.uid)
         ) ||
         (
-          (!('coupleId' in data) || data.coupleId == null) &&
+          isSoloList(data) &&
           data.ownerUid == request.auth.uid
         )
       );
     }
 
+    // Returns true if the caller is an extra member with read-only 'viewer' role.
+    // Owners and couple partners always have full edit rights.
+    function isListViewer(data) {
+      return isSignedIn() &&
+             data.ownerUid != request.auth.uid &&
+             !isListPartner(data) &&
+             ('memberRoles' in data) &&
+             data.memberRoles is map &&
+             (request.auth.uid in data.memberRoles) &&
+             data.memberRoles[request.auth.uid] == 'viewer';
+    }
+
+    function canEditListData(data) {
+      return canAccessListData(data) && !isListViewer(data);
+    }
+
+    function canEditParentList(listId) {
+      return isSignedIn() &&
+             isValidId(listId) &&
+             exists(/databases/$(database)/documents/lists/$(listId)) &&
+             canEditListData(get(/databases/$(database)/documents/lists/$(listId)).data);
+    }
+
+    // Allows creating items inside the SAME atomic Firestore transaction/batch as a brand-new list
+    // (the parent /lists/{listId} doc itself still has to pass match /lists/{listId} allow create).
+    function canEditParentListAfter(listId) {
+      return isSignedIn() &&
+             isValidId(listId) &&
+             existsAfter(/databases/$(database)/documents/lists/$(listId)) &&
+             canEditListData(getAfter(/databases/$(database)/documents/lists/$(listId)).data);
+    }
+
     function hasNoExtraMembers(data) {
       return !('extraMemberUids' in data) ||
              (data.extraMemberUids is list && data.extraMemberUids.size() == 0);
+    }
+
+    function hasNoMemberRoles(data) {
+      return !('memberRoles' in data) ||
+             (data.memberRoles is map && data.memberRoles.size() == 0);
+    }
+
+    function isValidMemberRolesMap(data) {
+      return !('memberRoles' in data) ||
+             (
+               data.memberRoles is map &&
+               data.memberRoles.size() <= 10 &&
+               (
+                 data.memberRoles.size() == 0 ||
+                 data.memberRoles.values().hasOnly(['editor', 'viewer'])
+               )
+             );
     }
 
     function sameOptionalField(a, b, field) {
@@ -124,6 +192,15 @@ service cloud.firestore {
              );
     }
 
+    function sameMemberRoles(a, b) {
+      return (hasNoMemberRoles(a) && hasNoMemberRoles(b)) ||
+             (
+               ('memberRoles' in a) &&
+               ('memberRoles' in b) &&
+               a.memberRoles == b.memberRoles
+             );
+    }
+
     // -------------------------------------------------------------------------
     // Entity Validation Blueprints
     // -------------------------------------------------------------------------
@@ -134,7 +211,8 @@ service cloud.firestore {
              ]) &&
              data.keys().hasOnly([
                'uid', 'displayName', 'firstName', 'email', 'photoUrl',
-               'userColorId', 'onboardingCompleted', 'coupleId', 'createdAt', 'updatedAt'
+               'userColorId', 'mode', 'onboardingCompleted', 'coupleId',
+               'createdAt', 'updatedAt'
              ]) &&
              isValidId(data.uid) &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
@@ -142,6 +220,7 @@ service cloud.firestore {
              isValidEmail(data.email) &&
              isValidOptionalPhotoUrl(data, 'photoUrl') &&
              isValidColorId(data.userColorId) &&
+             (!('mode' in data) || data.mode == null || isValidAppMode(data.mode)) &&
              data.onboardingCompleted is bool &&
              (!('coupleId' in data) || data.coupleId == null || isValidId(data.coupleId)) &&
              isValidTimestamp(data.createdAt) &&
@@ -281,6 +360,27 @@ service cloud.firestore {
              );
     }
 
+    function isValidSoloListMembers(data) {
+      return data.ownerUid in data.memberUids &&
+             (
+               (
+                 hasNoExtraMembers(data) &&
+                 data.memberUids.size() == 1 &&
+                 data.memberUids[0] == data.ownerUid
+               ) ||
+               (
+                 ('extraMemberUids' in data) &&
+                 data.extraMemberUids is list &&
+                 data.extraMemberUids.size() >= 1 &&
+                 data.extraMemberUids.size() <= 10 &&
+                 !(data.ownerUid in data.extraMemberUids) &&
+                 data.memberUids.size() == 1 + data.extraMemberUids.size() &&
+                 data.memberUids.hasAll(data.extraMemberUids) &&
+                 data.memberUids.hasOnly([data.ownerUid].concat(data.extraMemberUids))
+               )
+             );
+    }
+
     function isValidListMembership(data) {
       return data.memberUids is list &&
              (
@@ -289,9 +389,10 @@ service cloud.firestore {
                  data.isPrivate == true &&
                  data.memberUids.size() == 1 &&
                  data.memberUids[0] == data.ownerUid &&
-                 hasNoExtraMembers(data)
+                 hasNoExtraMembers(data) &&
+                 hasNoMemberRoles(data)
                ) ||
-               // Shared list with a valid couple: both partners + optional approved extra members
+               // Shared list with a valid couple: both partners + optional two-partner-approved extra members
                (
                  data.isPrivate == false &&
                  ('coupleId' in data) &&
@@ -300,13 +401,11 @@ service cloud.firestore {
                  exists(/databases/$(database)/documents/couples/$(data.coupleId)) &&
                  isValidCoupleListMembers(data)
                ) ||
-               // Shared-ready personal list before pairing (no coupleId yet, zero extra members)
+               // Solo or unpaired list (coupleId == null): owner + optional Solo-shared extra members
                (
                  data.isPrivate == false &&
-                 (!('coupleId' in data) || data.coupleId == null) &&
-                 data.memberUids.size() == 1 &&
-                 data.memberUids[0] == data.ownerUid &&
-                 hasNoExtraMembers(data)
+                 isSoloList(data) &&
+                 isValidSoloListMembers(data)
                )
              );
     }
@@ -319,8 +418,8 @@ service cloud.firestore {
              data.keys().hasOnly([
                'title', 'icon', 'colorHex', 'category', 'isPrivate',
                'ownerUid', 'coupleId', 'memberUids', 'extraMemberUids',
-               'extraMemberProfiles', 'lastJoinedApprovalId',
-               'notifyOnActivity', 'activityNotifyUids',
+               'extraMemberProfiles', 'memberRoles', 'lastJoinedApprovalId',
+               'lastJoinedInviteId', 'notifyOnActivity', 'activityNotifyUids',
                'archived', 'pinned', 'createdAt', 'updatedAt'
              ]) &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
@@ -332,12 +431,39 @@ service cloud.firestore {
              (!('coupleId' in data) || data.coupleId == null || isValidId(data.coupleId)) &&
              (!('extraMemberUids' in data) || (data.extraMemberUids is list && data.extraMemberUids.size() <= 10)) &&
              (!('extraMemberProfiles' in data) || (data.extraMemberProfiles is map && data.extraMemberProfiles.size() <= 10)) &&
+             isValidMemberRolesMap(data) &&
              (!('lastJoinedApprovalId' in data) || data.lastJoinedApprovalId == null || isValidId(data.lastJoinedApprovalId)) &&
+             (!('lastJoinedInviteId' in data) || data.lastJoinedInviteId == null || isValidId(data.lastJoinedInviteId)) &&
              (!('notifyOnActivity' in data) || data.notifyOnActivity is bool) &&
              (!('activityNotifyUids' in data) || (data.activityNotifyUids is list && data.activityNotifyUids.size() <= 12)) &&
              isValidListMembership(data) &&
              data.archived is bool &&
              data.pinned is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidListInvite(data) {
+      return data.keys().hasAll([
+               'listId', 'listTitle', 'listIcon', 'listColorHex',
+               'ownerUid', 'ownerName', 'email', 'role', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'listId', 'listTitle', 'listIcon', 'listColorHex',
+               'ownerUid', 'ownerName', 'email', 'role', 'status',
+               'targetUid', 'targetDisplayName', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.listId) &&
+             data.listTitle is string && data.listTitle.size() >= 1 && data.listTitle.size() <= 100 &&
+             data.listIcon is string && data.listIcon.size() >= 1 && data.listIcon.size() <= 16 &&
+             isValidHexColor(data.listColorHex) &&
+             isValidId(data.ownerUid) &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100 &&
+             isValidEmail(data.email) &&
+             isValidMemberRole(data.role) &&
+             data.status is string && data.status in ['pending', 'accepted', 'revoked'] &&
+             (!('targetUid' in data) || data.targetUid == null || isValidId(data.targetUid)) &&
+             (!('targetDisplayName' in data) || data.targetDisplayName == null || (data.targetDisplayName is string && data.targetDisplayName.size() <= 100)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -394,7 +520,7 @@ service cloud.firestore {
              );
     }
 
-    // Verifies server-side that an extra collaborator joining a shared list holds a valid
+    // Verifies server-side that an extra collaborator joining a partner-shared list holds a valid
     // two-partner approval (requested by one partner, approved by the OTHER partner) and
     // atomically transitions that approval to 'accepted' in the same WriteBatch.
     function isApprovedCollaboratorSelfJoin(listId) {
@@ -417,6 +543,126 @@ service cloud.firestore {
              isApprovedCollaboratorSelfJoinData(listId);
     }
 
+    // Inner check: recipient self-joining a Solo list via a pending /lists/{listId}/invites/{inviteId}
+    function isSoloInviteSelfJoinData(listId) {
+      let oldData = resource.data;
+      let newData = request.resource.data;
+      let inviteId = newData.lastJoinedInviteId;
+      let invite = get(/databases/$(database)/documents/lists/$(listId)/invites/$(inviteId)).data;
+      let inviteAfter = getAfter(/databases/$(database)/documents/lists/$(listId)/invites/$(inviteId)).data;
+      return invite.listId == listId &&
+             invite.ownerUid == oldData.ownerUid &&
+             invite.email == request.auth.token.email.lower() &&
+             invite.status == 'pending' &&
+             isValidMemberRole(invite.role) &&
+             inviteAfter.status == 'accepted' &&
+             inviteAfter.targetUid == request.auth.uid &&
+             newData.memberUids is list &&
+             newData.memberUids.size() <= 12 &&
+             newData.memberUids.size() == oldData.memberUids.size() + 1 &&
+             newData.memberUids.hasAll(oldData.memberUids) &&
+             request.auth.uid in newData.memberUids &&
+             ('extraMemberUids' in newData) &&
+             newData.extraMemberUids is list &&
+             newData.extraMemberUids.size() <= 10 &&
+             request.auth.uid in newData.extraMemberUids &&
+             (!('extraMemberProfiles' in newData) || (newData.extraMemberProfiles is map && newData.extraMemberProfiles.size() <= 10)) &&
+             ('memberRoles' in newData) &&
+             newData.memberRoles is map &&
+             newData.memberRoles.size() <= 10 &&
+             newData.memberRoles[request.auth.uid] == invite.role &&
+             isValidTimestamp(newData.updatedAt) &&
+             (
+               (hasNoExtraMembers(oldData) && newData.extraMemberUids.size() == 1) ||
+               (
+                 ('extraMemberUids' in oldData) &&
+                 oldData.extraMemberUids is list &&
+                 newData.extraMemberUids.size() == oldData.extraMemberUids.size() + 1 &&
+                 newData.extraMemberUids.hasAll(oldData.extraMemberUids)
+               )
+             );
+    }
+
+    function isSoloInviteSelfJoin(listId) {
+      let oldData = resource.data;
+      let newData = request.resource.data;
+      return hasVerifiedEmail() &&
+             oldData.isPrivate == false &&
+             isSoloList(oldData) &&
+             isUserSoloMode(oldData.ownerUid) &&
+             !(request.auth.uid in oldData.memberUids) &&
+             newData.diff(oldData).affectedKeys().hasOnly([
+               'memberUids', 'extraMemberUids', 'extraMemberProfiles',
+               'memberRoles', 'lastJoinedInviteId', 'updatedAt'
+             ]) &&
+             ('lastJoinedInviteId' in newData) &&
+             isValidId(newData.lastJoinedInviteId) &&
+             exists(/databases/$(database)/documents/lists/$(listId)/invites/$(newData.lastJoinedInviteId)) &&
+             existsAfter(/databases/$(database)/documents/lists/$(listId)/invites/$(newData.lastJoinedInviteId)) &&
+             isSoloInviteSelfJoinData(listId);
+    }
+
+    // Inner check: recipient self-joining a Solo list after owner approved their soloAccessRequest
+    function isSoloAccessApprovedSelfJoinData(listId) {
+      let oldData = resource.data;
+      let newData = request.resource.data;
+      let approvalId = newData.lastJoinedApprovalId;
+      let approval = get(/databases/$(database)/documents/approvals/$(approvalId)).data;
+      let approvalAfter = getAfter(/databases/$(database)/documents/approvals/$(approvalId)).data;
+      let grantedRole = ('grantedRole' in approval && approval.grantedRole != null) ? approval.grantedRole : 'editor';
+      return approval.type == 'soloAccessRequest' &&
+             approval.listId == listId &&
+             ('ownerUid' in approval) &&
+             approval.ownerUid == oldData.ownerUid &&
+             approval.targetEmail == request.auth.token.email.lower() &&
+             approval.status == 'approved' &&
+             approval.approvedByUid == oldData.ownerUid &&
+             approvalAfter.status == 'accepted' &&
+             approvalAfter.targetUid == request.auth.uid &&
+             newData.memberUids is list &&
+             newData.memberUids.size() <= 12 &&
+             newData.memberUids.size() == oldData.memberUids.size() + 1 &&
+             newData.memberUids.hasAll(oldData.memberUids) &&
+             request.auth.uid in newData.memberUids &&
+             ('extraMemberUids' in newData) &&
+             newData.extraMemberUids is list &&
+             newData.extraMemberUids.size() <= 10 &&
+             request.auth.uid in newData.extraMemberUids &&
+             (!('extraMemberProfiles' in newData) || (newData.extraMemberProfiles is map && newData.extraMemberProfiles.size() <= 10)) &&
+             ('memberRoles' in newData) &&
+             newData.memberRoles is map &&
+             newData.memberRoles.size() <= 10 &&
+             newData.memberRoles[request.auth.uid] == grantedRole &&
+             isValidTimestamp(newData.updatedAt) &&
+             (
+               (hasNoExtraMembers(oldData) && newData.extraMemberUids.size() == 1) ||
+               (
+                 ('extraMemberUids' in oldData) &&
+                 oldData.extraMemberUids is list &&
+                 newData.extraMemberUids.size() == oldData.extraMemberUids.size() + 1 &&
+                 newData.extraMemberUids.hasAll(oldData.extraMemberUids)
+               )
+             );
+    }
+
+    function isSoloAccessApprovedSelfJoin(listId) {
+      let oldData = resource.data;
+      let newData = request.resource.data;
+      return hasVerifiedEmail() &&
+             oldData.isPrivate == false &&
+             isSoloList(oldData) &&
+             !(request.auth.uid in oldData.memberUids) &&
+             newData.diff(oldData).affectedKeys().hasOnly([
+               'memberUids', 'extraMemberUids', 'extraMemberProfiles',
+               'memberRoles', 'lastJoinedApprovalId', 'updatedAt'
+             ]) &&
+             ('lastJoinedApprovalId' in newData) &&
+             isValidId(newData.lastJoinedApprovalId) &&
+             exists(/databases/$(database)/documents/approvals/$(newData.lastJoinedApprovalId)) &&
+             existsAfter(/databases/$(database)/documents/approvals/$(newData.lastJoinedApprovalId)) &&
+             isSoloAccessApprovedSelfJoinData(listId);
+    }
+
     // Verifies that a partner (already verified by caller) is strictly REMOVING one or more
     // existing extra members (never adding without two-sided approval, never removing a partner).
     function isPartnerRemovingExtraMemberBody() {
@@ -428,7 +674,7 @@ service cloud.firestore {
              newData.isPrivate == false &&
              newData.coupleId == oldData.coupleId &&
              newData.diff(oldData).affectedKeys().hasOnly([
-               'memberUids', 'extraMemberUids', 'extraMemberProfiles', 'updatedAt'
+               'memberUids', 'extraMemberUids', 'extraMemberProfiles', 'memberRoles', 'updatedAt'
              ]) &&
              ('extraMemberUids' in oldData) &&
              oldData.extraMemberUids is list &&
@@ -437,6 +683,24 @@ service cloud.firestore {
              newData.extraMemberUids is list &&
              newData.extraMemberUids.size() < oldData.extraMemberUids.size() &&
              oldData.extraMemberUids.hasAll(newData.extraMemberUids);
+    }
+
+    // Server-side enforcement: direct add / role change / removal of members WITHOUT approval
+    // is permitted ONLY when the list has coupleId == null AND the owner's mode is 'solo'.
+    // Any couple-shared list (coupleId != null) ALWAYS fails this check even if the owner
+    // later switches to Solo mode.
+    function isSoloOwnerDirectMemberManagement() {
+      let oldData = resource.data;
+      let newData = request.resource.data;
+      return oldData.isPrivate == false &&
+             newData.isPrivate == false &&
+             isSoloList(oldData) &&
+             isSoloList(newData) &&
+             oldData.ownerUid == request.auth.uid &&
+             isUserSoloMode(request.auth.uid) &&
+             newData.diff(oldData).affectedKeys().hasOnly([
+               'memberUids', 'extraMemberUids', 'extraMemberProfiles', 'memberRoles', 'updatedAt'
+             ]);
     }
 
     function isValidListItem(data) {
@@ -510,24 +774,39 @@ service cloud.firestore {
 
     function isValidApproval(data) {
       return data.keys().hasAll([
-               'type', 'listId', 'coupleId', 'partnerUids', 'listTitle',
+               'type', 'listId', 'partnerUids', 'listTitle',
                'listIcon', 'listColorHex', 'targetEmail', 'requestedByUid',
                'requestedByName', 'requestedByEmail', 'status', 'approvedByUid',
                'createdAt', 'updatedAt'
              ]) &&
              data.keys().hasOnly([
-               'type', 'listId', 'coupleId', 'partnerUids', 'listTitle',
+               'type', 'listId', 'coupleId', 'ownerUid', 'partnerUids', 'listTitle',
                'listIcon', 'listColorHex', 'targetEmail', 'requestedByUid',
-               'requestedByName', 'requestedByEmail', 'status', 'approvedByUid',
-               'approvedByName', 'firstApprovedByUid', 'firstApprovedByName',
+               'requestedByName', 'requestedByEmail', 'status', 'grantedRole',
+               'approvedByUid', 'approvedByName', 'firstApprovedByUid', 'firstApprovedByName',
                'targetUid', 'targetDisplayName',
                'createdAt', 'updatedAt'
              ]) &&
-             data.type is string && data.type in ['addMember', 'accessRequest'] &&
+             data.type is string && data.type in ['addMember', 'accessRequest', 'soloAccessRequest'] &&
              isValidId(data.listId) &&
-             isValidId(data.coupleId) &&
-             data.partnerUids is list &&
-             data.partnerUids.size() == 2 &&
+             (
+               (
+                 data.type in ['addMember', 'accessRequest'] &&
+                 ('coupleId' in data) &&
+                 isValidId(data.coupleId) &&
+                 data.partnerUids is list &&
+                 data.partnerUids.size() == 2
+               ) ||
+               (
+                 data.type == 'soloAccessRequest' &&
+                 (!('coupleId' in data) || data.coupleId == null) &&
+                 ('ownerUid' in data) &&
+                 isValidId(data.ownerUid) &&
+                 data.partnerUids is list &&
+                 data.partnerUids.size() == 1 &&
+                 data.partnerUids[0] == data.ownerUid
+               )
+             ) &&
              data.listTitle is string && data.listTitle.size() >= 1 && data.listTitle.size() <= 100 &&
              data.listIcon is string && data.listIcon.size() >= 1 && data.listIcon.size() <= 16 &&
              isValidHexColor(data.listColorHex) &&
@@ -536,6 +815,7 @@ service cloud.firestore {
              data.requestedByName is string && data.requestedByName.size() >= 1 && data.requestedByName.size() <= 100 &&
              isValidEmail(data.requestedByEmail) &&
              data.status is string && data.status in ['awaiting_partners', 'pending', 'approved', 'rejected', 'accepted', 'declined', 'cancelled'] &&
+             (!('grantedRole' in data) || data.grantedRole == null || isValidMemberRole(data.grantedRole)) &&
              (data.approvedByUid == null || isValidId(data.approvedByUid)) &&
              (!('approvedByName' in data) || data.approvedByName == null || (data.approvedByName is string && data.approvedByName.size() <= 100)) &&
              (!('firstApprovedByUid' in data) || data.firstApprovedByUid == null || isValidId(data.firstApprovedByUid)) &&
@@ -571,18 +851,28 @@ service cloud.firestore {
              data.targetEmail != coupleDoc.partnerBEmail;
     }
 
+    function isValidSoloAccessRequestTarget(data) {
+      let listDoc = get(/databases/$(database)/documents/lists/$(data.listId)).data;
+      return listDoc.isPrivate == false &&
+             isSoloList(listDoc) &&
+             data.ownerUid == listDoc.ownerUid &&
+             request.auth.uid != listDoc.ownerUid &&
+             !(request.auth.uid in listDoc.memberUids);
+    }
+
     function isValidShareLink(data, listId) {
       return data.keys().hasAll([
                'listId', 'ownerUid', 'ownerFirstName', 'listTitle',
                'listIcon', 'listColorHex', 'shareable', 'updatedAt'
              ]) &&
              data.keys().hasOnly([
-               'listId', 'ownerUid', 'ownerFirstName', 'coupleId', 'partnerUids',
+               'listId', 'ownerUid', 'ownerFirstName', 'ownerMode', 'coupleId', 'partnerUids',
                'listTitle', 'listIcon', 'listColorHex', 'shareable', 'updatedAt'
              ]) &&
              data.listId == listId &&
              isValidId(data.ownerUid) &&
              data.ownerFirstName is string && data.ownerFirstName.size() >= 1 && data.ownerFirstName.size() <= 60 &&
+             (!('ownerMode' in data) || data.ownerMode == null || isValidAppMode(data.ownerMode)) &&
              (!('coupleId' in data) || data.coupleId == null || isValidId(data.coupleId)) &&
              (!('partnerUids' in data) || data.partnerUids == null || (data.partnerUids is list && data.partnerUids.size() == 2)) &&
              data.listTitle is string && data.listTitle.size() >= 1 && data.listTitle.size() <= 100 &&
@@ -592,8 +882,7 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
-    function isValidShareLinkParent(data, listId) {
-      let listDoc = get(/databases/$(database)/documents/lists/$(listId)).data;
+    function isValidShareLinkParentData(data, listDoc) {
       return listDoc.isPrivate == false &&
              isListPartner(listDoc) &&
              data.ownerUid == listDoc.ownerUid &&
@@ -607,21 +896,36 @@ service cloud.firestore {
                  data.partnerUids == coupleMemberUidsOf(listDoc.coupleId)
                ) ||
                (
-                 (!('coupleId' in listDoc) || listDoc.coupleId == null) &&
+                 isSoloList(listDoc) &&
                  (!('coupleId' in data) || data.coupleId == null) &&
                  (!('partnerUids' in data) || data.partnerUids == null)
                )
              );
     }
 
+    function isValidShareLinkParent(data, listId) {
+      return isValidShareLinkParentData(
+        data,
+        get(/databases/$(database)/documents/lists/$(listId)).data
+      );
+    }
+
+    function isValidShareLinkParentAfter(data, listId) {
+      return existsAfter(/databases/$(database)/documents/lists/$(listId)) &&
+             isValidShareLinkParentData(
+               data,
+               getAfter(/databases/$(database)/documents/lists/$(listId)).data
+             );
+    }
+
     function isValidNotification(data) {
       return data.keys().hasAll([
-               'type', 'coupleId', 'listId', 'listTitle',
+               'type', 'listTitle',
                'actorUid', 'actorName', 'read', 'createdAt', 'updatedAt'
              ]) &&
              data.keys().hasOnly([
                'type', 'coupleId', 'listId', 'listTitle', 'itemId', 'itemTitle', 'approvalId',
-               'actorUid', 'actorName', 'recipientUid', 'recipientEmail',
+               'memberRole', 'actorUid', 'actorName', 'recipientUid', 'recipientEmail',
                'targetEmail', 'read', 'createdAt', 'updatedAt'
              ]) &&
              data.type is string && data.type in [
@@ -630,17 +934,22 @@ service cloud.firestore {
                'approval_rejected',
                'collaborator_invited',
                'member_removed',
+               'member_role_changed',
+               'solo_member_added',
+               'solo_access_requested',
+               'partner_switched_solo',
                'item_added',
                'item_edited',
                'item_completed',
                'item_reassigned'
              ] &&
-             isValidId(data.coupleId) &&
-             isValidId(data.listId) &&
+             (!('coupleId' in data) || data.coupleId == null || isValidId(data.coupleId)) &&
+             (!('listId' in data) || data.listId == null || isValidId(data.listId)) &&
              data.listTitle is string && data.listTitle.size() >= 1 && data.listTitle.size() <= 100 &&
              (!('itemId' in data) || data.itemId == null || isValidId(data.itemId)) &&
              (!('itemTitle' in data) || data.itemTitle == null || (data.itemTitle is string && data.itemTitle.size() <= 200)) &&
              (!('approvalId' in data) || data.approvalId == null || isValidId(data.approvalId)) &&
+             (!('memberRole' in data) || data.memberRole == null || isValidMemberRole(data.memberRole)) &&
              isValidId(data.actorUid) &&
              data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100 &&
              (!('recipientUid' in data) || data.recipientUid == null || isValidId(data.recipientUid)) &&
@@ -656,6 +965,66 @@ service cloud.firestore {
       return isSignedIn() && (
         (('recipientUid' in data) && data.recipientUid == request.auth.uid) ||
         (hasVerifiedEmail() && ('recipientEmail' in data) && data.recipientEmail == request.auth.token.email.lower())
+      );
+    }
+
+    function canCreateListNotification(data) {
+      let listDoc = get(/databases/$(database)/documents/lists/$(data.listId)).data;
+      return (
+        // Partner-list notifications (couple members)
+        (
+          ('coupleId' in data) &&
+          data.coupleId != null &&
+          ('coupleId' in listDoc) &&
+          listDoc.coupleId == data.coupleId &&
+          isCoupleMember(data.coupleId)
+        ) ||
+        // Solo-list owner notifications (instant add, role change, member removed, solo access approval/rejection)
+        (
+          (
+            (data.type == 'solo_member_added' && isUserSoloMode(request.auth.uid)) ||
+            data.type in ['member_role_changed', 'member_removed', 'collaborator_invited', 'approval_rejected']
+          ) &&
+          isSoloList(listDoc) &&
+          listDoc.ownerUid == request.auth.uid
+        ) ||
+        // Item activity notifications (any editor/partner/owner on either Partner or Solo lists)
+        (
+          data.type in ['item_added', 'item_edited', 'item_completed', 'item_reassigned'] &&
+          canEditListData(listDoc) &&
+          ('recipientUid' in data) &&
+          data.recipientUid in listDoc.memberUids
+        ) ||
+        // Partner access request notification from link visitor to both couple partners
+        (
+          data.type == 'approval_requested' &&
+          ('coupleId' in data) &&
+          data.coupleId != null &&
+          ('coupleId' in listDoc) &&
+          listDoc.coupleId == data.coupleId &&
+          ('approvalId' in data) &&
+          isValidId(data.approvalId) &&
+          exists(/databases/$(database)/documents/approvals/$(data.approvalId)) &&
+          get(/databases/$(database)/documents/approvals/$(data.approvalId)).data.type == 'accessRequest' &&
+          get(/databases/$(database)/documents/approvals/$(data.approvalId)).data.requestedByUid == request.auth.uid &&
+          get(/databases/$(database)/documents/approvals/$(data.approvalId)).data.listId == data.listId &&
+          get(/databases/$(database)/documents/approvals/$(data.approvalId)).data.coupleId == data.coupleId &&
+          ('recipientUid' in data) &&
+          data.recipientUid in coupleMemberUidsOf(data.coupleId)
+        ) ||
+        // Solo share-link access request notification from visitor straight to Solo list owner
+        (
+          data.type == 'solo_access_requested' &&
+          isSoloList(listDoc) &&
+          ('approvalId' in data) &&
+          isValidId(data.approvalId) &&
+          exists(/databases/$(database)/documents/approvals/$(data.approvalId)) &&
+          get(/databases/$(database)/documents/approvals/$(data.approvalId)).data.type == 'soloAccessRequest' &&
+          get(/databases/$(database)/documents/approvals/$(data.approvalId)).data.requestedByUid == request.auth.uid &&
+          get(/databases/$(database)/documents/approvals/$(data.approvalId)).data.listId == data.listId &&
+          ('recipientUid' in data) &&
+          data.recipientUid == listDoc.ownerUid
+        )
       );
     }
 
@@ -680,7 +1049,7 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'displayName', 'firstName', 'email', 'photoUrl',
-                         'userColorId', 'onboardingCompleted', 'coupleId', 'updatedAt'
+                         'userColorId', 'mode', 'onboardingCompleted', 'coupleId', 'updatedAt'
                        ]);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
@@ -707,7 +1076,7 @@ service cloud.firestore {
         allow delete: if isSignedIn() && isValidId(userId) && isValidId(prefId) && request.auth.uid == userId;
       }
 
-      // Personal categories before pairing (owner-only)
+      // Personal categories in Solo mode or before pairing (owner-only)
       match /categories/{categoryId} {
         allow read: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
         allow create: if isSignedIn() &&
@@ -863,13 +1232,28 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
+    // CollectionGroup rule for /lists/{listId}/invites/{inviteId}:
+    // Allows a signed-in user to listen for pending Solo list invitations sent
+    // to their verified Google email and automatically join those lists.
+    // -------------------------------------------------------------------------
+    match /{path=**}/invites/{inviteId} {
+      allow get, list: if isSignedIn() &&
+                          (
+                            resource.data.ownerUid == request.auth.uid ||
+                            (hasVerifiedEmail() && resource.data.email == request.auth.token.email.lower())
+                          );
+    }
+
+    // -------------------------------------------------------------------------
     // /lists/{listId}:
     // - Private lists: strictly owner-only, zero extra collaborators.
-    // - Shared lists: readable by all memberUids (partners + approved extra members).
-    // - Settings/pin/archive/delete: partners ONLY (extra members denied).
-    // - Privacy toggle: owner ONLY.
-    // - Adding an extra collaborator: ONLY via two-partner approved /approvals/{id}.
-    // - Removing an extra collaborator: either partner immediately (no approval needed).
+    // - Partner lists (coupleId != null): adding extra collaborators ALWAYS
+    //   requires two-partner approval, even if the owner later switches to Solo mode.
+    // - Solo lists (coupleId == null, owner mode == 'solo'): owner can directly add
+    //   members, send instant/pending invites, change editor/viewer roles, or remove
+    //   members without approval.
+    // - Viewers (memberRoles[uid] == 'viewer'): strictly read-only on list, items, reminders.
+    // - Editors (memberRoles[uid] == 'editor'): can edit items & reminders, DENIED list settings/delete.
     // -------------------------------------------------------------------------
     match /lists/{listId} {
       allow get: if isValidId(listId) && canAccessListData(resource.data);
@@ -881,92 +1265,198 @@ service cloud.firestore {
                        isValidList(incoming()) &&
                        incoming().ownerUid == request.auth.uid &&
                        hasNoExtraMembers(incoming()) &&
+                       hasNoMemberRoles(incoming()) &&
                        (
                          !('coupleId' in incoming()) ||
                          incoming().coupleId == null ||
                          isCoupleMember(incoming().coupleId)
                        );
 
-      // Update 1: Any shared-list member (partner or extra collaborator) touches updatedAt when modifying items
-      allow update: if isValidId(listId) &&
-                       existing().isPrivate == false &&
-                       request.auth.uid in existing().memberUids &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']) &&
-                       isValidTimestamp(incoming().updatedAt);
-
-      // Update 2: Couple partner (or private list owner) edits settings, toggles privacy (owner only),
-      // or immediately removes an extra collaborator (either partner, no approval needed)
-      allow update: if isValidId(listId) &&
-                       isListPartner(resource.data) &&
-                       isValidList(request.resource.data) &&
-                       request.resource.data.ownerUid == resource.data.ownerUid &&
-                       request.resource.data.createdAt == resource.data.createdAt &&
+      // Update A (existing member): either touch updatedAt when editing items, or partner/owner settings & member management
+      allow update: if isSignedIn() &&
+                       isValidId(listId) &&
+                       request.auth.uid in resource.data.memberUids &&
                        (
-                         // Keeping membership, privacy, and coupleId unchanged while editing settings
+                         // Any non-viewer member (owner, partner, or editor) touches updatedAt when modifying items
                          (
-                           request.resource.data.isPrivate == resource.data.isPrivate &&
-                           request.resource.data.memberUids == resource.data.memberUids &&
-                           sameExtraMembers(request.resource.data, resource.data) &&
-                           sameOptionalField(request.resource.data, resource.data, 'coupleId')
+                           incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']) &&
+                           existing().isPrivate == false &&
+                           !isListViewer(existing()) &&
+                           isValidTimestamp(incoming().updatedAt)
                          ) ||
-                         // Owner toggling privacy or linking newly formed couple (zero extra members allowed on transition)
+                         // Couple partner or Solo/private owner edits settings, toggles privacy (owner only),
+                         // removes an extra collaborator on a couple list, OR manages members/roles directly on a Solo list
                          (
-                           request.auth.uid == resource.data.ownerUid &&
-                           hasNoExtraMembers(request.resource.data) &&
-                           (!('coupleId' in request.resource.data) || request.resource.data.coupleId == null || isCoupleMember(request.resource.data.coupleId))
-                         ) ||
-                         // Either partner immediately removes an extra collaborator
-                         isPartnerRemovingExtraMemberBody()
+                           isListPartner(resource.data) &&
+                           request.resource.data.ownerUid == resource.data.ownerUid &&
+                           request.resource.data.createdAt == resource.data.createdAt &&
+                           isValidList(request.resource.data) &&
+                           (
+                             // Keeping membership, roles, privacy, and coupleId unchanged while editing settings
+                             (
+                               request.resource.data.isPrivate == resource.data.isPrivate &&
+                               request.resource.data.memberUids == resource.data.memberUids &&
+                               sameExtraMembers(request.resource.data, resource.data) &&
+                               sameMemberRoles(request.resource.data, resource.data) &&
+                               sameOptionalField(request.resource.data, resource.data, 'coupleId')
+                             ) ||
+                             // Owner toggling privacy (including Solo -> Partner privacy lock) or linking newly formed couple
+                             (
+                               request.auth.uid == resource.data.ownerUid &&
+                               hasNoExtraMembers(request.resource.data) &&
+                               hasNoMemberRoles(request.resource.data) &&
+                               (!('coupleId' in request.resource.data) || request.resource.data.coupleId == null || isCoupleMember(request.resource.data.coupleId))
+                             ) ||
+                             // Either partner immediately removes an extra collaborator from a couple list
+                             isPartnerRemovingExtraMemberBody() ||
+                             // Solo owner directly adds/removes members or updates editor/viewer roles on a coupleId == null list
+                             isSoloOwnerDirectMemberManagement()
+                           )
+                         )
                        );
 
-      // Update 3: Approved extra collaborator atomically joins after BOTH partners approved
-      allow update: if isValidId(listId) &&
-                       isApprovedCollaboratorSelfJoin(listId);
+      // Update B (non-member self-join): atomic join via approved couple approval, Solo pending invite, or Solo link access approval
+      allow update: if isSignedIn() &&
+                       isValidId(listId) &&
+                       !(request.auth.uid in resource.data.memberUids) &&
+                       resource.data.isPrivate == false &&
+                       (
+                         (
+                           ('lastJoinedApprovalId' in request.resource.data) &&
+                           ('coupleId' in resource.data) &&
+                           resource.data.coupleId != null &&
+                           isApprovedCollaboratorSelfJoin(listId)
+                         ) ||
+                         (
+                           ('lastJoinedInviteId' in request.resource.data) &&
+                           isSoloList(resource.data) &&
+                           isSoloInviteSelfJoin(listId)
+                         ) ||
+                         (
+                           ('lastJoinedApprovalId' in request.resource.data) &&
+                           isSoloList(resource.data) &&
+                           isSoloAccessApprovedSelfJoin(listId)
+                         )
+                       );
 
-      // Only partners (or private list owner) can delete a list — extra collaborators DENIED
+      // Only partners (or Solo/private list owner) can delete a list — extra collaborators DENIED
       allow delete: if isValidId(listId) && isListPartner(existing());
 
-      // /lists/{listId}/items/{itemId}: Partners AND accepted extra collaborators can view & edit items
+      // /lists/{listId}/invites/{inviteId}: Instant / pending Solo-mode invitations
+      // Strictly forbidden on couple-shared lists (coupleId != null) even if owner switched to Solo mode.
+      match /invites/{inviteId} {
+        allow get, list: if isSignedIn() &&
+                            isValidId(listId) &&
+                            (
+                              resource.data.ownerUid == request.auth.uid ||
+                              (hasVerifiedEmail() && resource.data.email == request.auth.token.email.lower())
+                            );
+
+        allow create: if isSignedIn() &&
+                         isValidId(listId) &&
+                         isValidId(inviteId) &&
+                         hasVerifiedEmail() &&
+                         isValidListInvite(incoming()) &&
+                         incoming().listId == listId &&
+                         incoming().ownerUid == request.auth.uid &&
+                         incoming().email != request.auth.token.email.lower() &&
+                         incoming().status == 'pending' &&
+                         !('targetUid' in incoming()) &&
+                         exists(/databases/$(database)/documents/lists/$(listId)) &&
+                         get(/databases/$(database)/documents/lists/$(listId)).data.isPrivate == false &&
+                         isSoloList(get(/databases/$(database)/documents/lists/$(listId)).data) &&
+                         get(/databases/$(database)/documents/lists/$(listId)).data.ownerUid == request.auth.uid &&
+                         isUserSoloMode(request.auth.uid);
+
+        allow update: if isSignedIn() &&
+                         isValidId(listId) &&
+                         isValidId(inviteId) &&
+                         isValidListInvite(incoming()) &&
+                         existing().status == 'pending' &&
+                         incoming().listId == existing().listId &&
+                         incoming().ownerUid == existing().ownerUid &&
+                         incoming().email == existing().email &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Owner revokes pending invite or changes its role
+                           (
+                             existing().ownerUid == request.auth.uid &&
+                             (
+                               (
+                                 incoming().status == 'revoked' &&
+                                 incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                               ) ||
+                               (
+                                 incoming().status == 'pending' &&
+                                 incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
+                               )
+                             )
+                           ) ||
+                           // Invited user accepts and atomically joins parent Solo list
+                           (
+                             hasVerifiedEmail() &&
+                             existing().email == request.auth.token.email.lower() &&
+                             incoming().status == 'accepted' &&
+                             incoming().role == existing().role &&
+                             incoming().targetUid == request.auth.uid &&
+                             existsAfter(/databases/$(database)/documents/lists/$(listId)) &&
+                             request.auth.uid in getAfter(/databases/$(database)/documents/lists/$(listId)).data.memberUids &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'status', 'targetUid', 'targetDisplayName', 'updatedAt'
+                             ])
+                           )
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(listId) &&
+                         isValidId(inviteId) &&
+                         existing().ownerUid == request.auth.uid;
+      }
+
+      // /lists/{listId}/items/{itemId}:
+      // All members (including viewers) can READ. Only owners, partners, and editors can WRITE (viewers DENIED).
       match /items/{itemId} {
         allow read: if canAccessParentList(listId);
 
-        allow create: if canAccessParentList(listId) &&
+        allow create: if (canEditParentList(listId) || canEditParentListAfter(listId)) &&
                          isValidId(itemId) &&
                          isValidListItem(incoming()) &&
                          incoming().createdByUid == request.auth.uid;
 
-        allow update: if canAccessParentList(listId) &&
+        allow update: if canEditParentList(listId) &&
                          isValidId(itemId) &&
                          isValidListItem(incoming()) &&
                          incoming().createdByUid == existing().createdByUid &&
                          incoming().createdAt == existing().createdAt;
 
-        allow delete: if canAccessParentList(listId) &&
+        allow delete: if canEditParentList(listId) &&
                          isValidId(itemId);
 
         // /lists/{listId}/items/{itemId}/reminders/{reminderId}:
-        // Readable & writable by all members of the parent list (partners + extra collaborators)
+        // All members can READ. Only owners, partners, and editors can WRITE (viewers DENIED).
         match /reminders/{reminderId} {
           allow read: if canAccessParentList(listId);
 
-          allow create: if canAccessParentList(listId) &&
+          allow create: if canEditParentList(listId) &&
                            isValidId(itemId) &&
                            isValidId(reminderId) &&
                            isValidItemReminder(incoming()) &&
+                           get(/databases/$(database)/documents/lists/$(listId)).data.memberUids.hasAll(incoming().notifyUids) &&
                            incoming().createdByUid == request.auth.uid &&
                            incoming().listId == listId &&
                            incoming().itemId == itemId;
 
-          allow update: if canAccessParentList(listId) &&
+          allow update: if canEditParentList(listId) &&
                            isValidId(itemId) &&
                            isValidId(reminderId) &&
                            isValidItemReminder(incoming()) &&
+                           get(/databases/$(database)/documents/lists/$(listId)).data.memberUids.hasAll(incoming().notifyUids) &&
                            incoming().createdByUid == existing().createdByUid &&
                            incoming().createdAt == existing().createdAt &&
                            incoming().listId == existing().listId &&
                            incoming().itemId == existing().itemId;
 
-          allow delete: if canAccessParentList(listId) &&
+          allow delete: if canEditParentList(listId) &&
                            isValidId(itemId) &&
                            isValidId(reminderId);
         }
@@ -981,15 +1471,22 @@ service cloud.firestore {
     match /shareLinks/{listId} {
       allow get: if isSignedIn() &&
                     isValidId(listId) &&
-                    resource.data.shareable == true;
+                    resource.data.shareable == true &&
+                    exists(/databases/$(database)/documents/lists/$(listId)) &&
+                    get(/databases/$(database)/documents/lists/$(listId)).data.isPrivate == false;
 
       allow list: if false;
 
       allow create, update: if isSignedIn() &&
                                isValidId(listId) &&
                                isValidShareLink(incoming(), listId) &&
-                               exists(/databases/$(database)/documents/lists/$(listId)) &&
-                               isValidShareLinkParent(incoming(), listId);
+                               (
+                                 (
+                                   exists(/databases/$(database)/documents/lists/$(listId)) &&
+                                   isValidShareLinkParent(incoming(), listId)
+                                 ) ||
+                                 isValidShareLinkParentAfter(incoming(), listId)
+                               );
 
       allow delete: if isSignedIn() &&
                        isValidId(listId) &&
@@ -1003,9 +1500,10 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // /approvals/{approvalId}: Two-sided partner approval for extra collaborators
-    // - addMember: One partner requests, the OTHER partner approves/rejects.
-    // - accessRequest: Link recipient requests access; BOTH distinct partners must approve.
+    // /approvals/{approvalId}:
+    // - addMember: Partner-initiated; requires OTHER partner to approve.
+    // - accessRequest: Link recipient targeting a couple list; requires BOTH distinct partners.
+    // - soloAccessRequest: Link recipient targeting a Solo list (coupleId == null); owner approves alone.
     // -------------------------------------------------------------------------
     match /approvals/{approvalId} {
       allow get: if isSignedIn() &&
@@ -1017,7 +1515,7 @@ service cloud.firestore {
                         resource.data.targetEmail == request.auth.token.email.lower() &&
                         (
                           resource.data.status in ['approved', 'accepted', 'declined'] ||
-                          (resource.data.type == 'accessRequest' && resource.data.requestedByUid == request.auth.uid)
+                          (resource.data.type in ['accessRequest', 'soloAccessRequest'] && resource.data.requestedByUid == request.auth.uid)
                         )
                       )
                     );
@@ -1030,7 +1528,7 @@ service cloud.firestore {
                          resource.data.targetEmail == request.auth.token.email.lower() &&
                          (
                            resource.data.status in ['approved', 'accepted', 'declined'] ||
-                           (resource.data.type == 'accessRequest' && resource.data.requestedByUid == request.auth.uid)
+                           (resource.data.type in ['accessRequest', 'soloAccessRequest'] && resource.data.requestedByUid == request.auth.uid)
                          )
                        )
                      );
@@ -1044,139 +1542,44 @@ service cloud.firestore {
                        incoming().requestedByUid == request.auth.uid &&
                        incoming().requestedByEmail == request.auth.token.email.lower() &&
                        exists(/databases/$(database)/documents/lists/$(incoming().listId)) &&
-                       exists(/databases/$(database)/documents/couples/$(incoming().coupleId)) &&
                        (
                          // Partner-initiated addMember request (Phase 4)
                          (
                            incoming().type == 'addMember' &&
                            incoming().status == 'pending' &&
+                           exists(/databases/$(database)/documents/couples/$(incoming().coupleId)) &&
                            incoming().targetEmail != incoming().requestedByEmail &&
                            !('targetUid' in incoming()) &&
                            isValidApprovalCreationTarget(incoming())
                          ) ||
-                         // Link-recipient-initiated accessRequest (Phase 8 — requires BOTH partners to approve)
+                         // Link-recipient-initiated accessRequest on partner list (requires BOTH partners)
                          (
                            incoming().type == 'accessRequest' &&
                            incoming().status == 'awaiting_partners' &&
+                           exists(/databases/$(database)/documents/couples/$(incoming().coupleId)) &&
                            incoming().targetEmail == incoming().requestedByEmail &&
                            ('targetUid' in incoming()) &&
                            incoming().targetUid == request.auth.uid &&
                            isValidAccessRequestTarget(incoming())
-                         )
-                       );
-
-      // Update 1: Partner actions on partner-initiated addMember requests
-      allow update: if isSignedIn() &&
-                       isValidId(approvalId) &&
-                       existing().type == 'addMember' &&
-                       existing().status == 'pending' &&
-                       request.auth.uid in existing().partnerUids &&
-                       incoming().type == existing().type &&
-                       incoming().listId == existing().listId &&
-                       incoming().coupleId == existing().coupleId &&
-                       incoming().partnerUids == existing().partnerUids &&
-                       incoming().targetEmail == existing().targetEmail &&
-                       incoming().requestedByUid == existing().requestedByUid &&
-                       incoming().requestedByEmail == existing().requestedByEmail &&
-                       incoming().createdAt == existing().createdAt &&
-                       isValidApproval(incoming()) &&
-                       (
-                         (
-                           request.auth.uid != existing().requestedByUid &&
-                           incoming().status == 'approved' &&
-                           incoming().approvedByUid == request.auth.uid &&
-                           incoming().diff(existing()).affectedKeys().hasOnly([
-                             'status', 'approvedByUid', 'approvedByName', 'updatedAt'
-                           ])
                          ) ||
+                         // Link-recipient-initiated soloAccessRequest on Solo list (owner approves alone)
                          (
-                           request.auth.uid != existing().requestedByUid &&
-                           incoming().status == 'rejected' &&
-                           incoming().approvedByUid == null &&
-                           incoming().diff(existing()).affectedKeys().hasOnly([
-                             'status', 'approvedByName', 'updatedAt'
-                           ])
-                         ) ||
-                         (
-                           request.auth.uid == existing().requestedByUid &&
-                           incoming().status == 'cancelled' &&
-                           incoming().approvedByUid == null &&
-                           incoming().diff(existing()).affectedKeys().hasOnly([
-                             'status', 'updatedAt'
-                           ])
-                         )
-                       );
-
-      // Update 2: Partner two-sided approvals/rejections on link-recipient accessRequests
-      allow update: if isSignedIn() &&
-                       isValidId(approvalId) &&
-                       existing().type == 'accessRequest' &&
-                       request.auth.uid in existing().partnerUids &&
-                       incoming().type == existing().type &&
-                       incoming().listId == existing().listId &&
-                       incoming().coupleId == existing().coupleId &&
-                       incoming().partnerUids == existing().partnerUids &&
-                       incoming().targetEmail == existing().targetEmail &&
-                       incoming().requestedByUid == existing().requestedByUid &&
-                       incoming().requestedByEmail == existing().requestedByEmail &&
-                       incoming().createdAt == existing().createdAt &&
-                       isValidApproval(incoming()) &&
-                       (
-                         // 1st partner approves -> status becomes 'pending' for 2nd partner
-                         (
-                           existing().status == 'awaiting_partners' &&
+                           incoming().type == 'soloAccessRequest' &&
                            incoming().status == 'pending' &&
-                           incoming().approvedByUid == null &&
-                           ('firstApprovedByUid' in incoming()) &&
-                           incoming().firstApprovedByUid == request.auth.uid &&
-                           incoming().diff(existing()).affectedKeys().hasOnly([
-                             'status', 'firstApprovedByUid', 'firstApprovedByName', 'updatedAt'
-                           ])
-                         ) ||
-                         // Either partner rejects while awaiting_partners
-                         (
-                           existing().status == 'awaiting_partners' &&
-                           incoming().status == 'rejected' &&
-                           incoming().approvedByUid == null &&
-                           incoming().diff(existing()).affectedKeys().hasOnly([
-                             'status', 'approvedByName', 'updatedAt'
-                           ])
-                         ) ||
-                         // 2nd DISTINCT partner approves -> status becomes 'approved'
-                         (
-                           existing().status == 'pending' &&
-                           ('firstApprovedByUid' in existing()) &&
-                           existing().firstApprovedByUid is string &&
-                           request.auth.uid != existing().firstApprovedByUid &&
-                           incoming().firstApprovedByUid == existing().firstApprovedByUid &&
-                           incoming().status == 'approved' &&
-                           incoming().approvedByUid == request.auth.uid &&
-                           incoming().diff(existing()).affectedKeys().hasOnly([
-                             'status', 'approvedByUid', 'approvedByName', 'updatedAt'
-                           ])
-                         ) ||
-                         // 2nd DISTINCT partner rejects while pending
-                         (
-                           existing().status == 'pending' &&
-                           ('firstApprovedByUid' in existing()) &&
-                           existing().firstApprovedByUid is string &&
-                           request.auth.uid != existing().firstApprovedByUid &&
-                           incoming().status == 'rejected' &&
-                           incoming().approvedByUid == null &&
-                           incoming().diff(existing()).affectedKeys().hasOnly([
-                             'status', 'approvedByName', 'updatedAt'
-                           ])
+                           incoming().targetEmail == incoming().requestedByEmail &&
+                           ('targetUid' in incoming()) &&
+                           incoming().targetUid == request.auth.uid &&
+                           isValidSoloAccessRequestTarget(incoming())
                          )
                        );
 
-      // Update 3: Target user accepts/declines an approved invite, or cancels own accessRequest
+      // Consolidated approval update rule (evaluates immutable checks & isValidApproval once)
       allow update: if isSignedIn() &&
                        isValidId(approvalId) &&
-                       hasVerifiedEmail() &&
-                       existing().targetEmail == request.auth.token.email.lower() &&
                        incoming().type == existing().type &&
                        incoming().listId == existing().listId &&
-                       incoming().coupleId == existing().coupleId &&
+                       sameOptionalField(incoming(), existing(), 'coupleId') &&
+                       sameOptionalField(incoming(), existing(), 'ownerUid') &&
                        incoming().partnerUids == existing().partnerUids &&
                        incoming().targetEmail == existing().targetEmail &&
                        incoming().requestedByUid == existing().requestedByUid &&
@@ -1184,47 +1587,168 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        isValidApproval(incoming()) &&
                        (
-                         // Target accepts after BOTH distinct partners approved & atomically joins list
+                         // Branch 1: Partner actions on partner-initiated addMember requests
                          (
-                           existing().status == 'approved' &&
-                           existing().approvedByUid is string &&
+                           existing().type == 'addMember' &&
+                           existing().status == 'pending' &&
+                           request.auth.uid in existing().partnerUids &&
                            (
-                             (existing().type == 'addMember' && existing().approvedByUid != existing().requestedByUid) ||
                              (
-                               existing().type == 'accessRequest' &&
-                               ('firstApprovedByUid' in existing()) &&
-                               existing().firstApprovedByUid is string &&
-                               existing().approvedByUid != existing().firstApprovedByUid
+                               request.auth.uid != existing().requestedByUid &&
+                               incoming().status == 'approved' &&
+                               incoming().approvedByUid == request.auth.uid &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'status', 'approvedByUid', 'approvedByName', 'updatedAt'
+                               ])
+                             ) ||
+                             (
+                               request.auth.uid != existing().requestedByUid &&
+                               incoming().status == 'rejected' &&
+                               incoming().approvedByUid == null &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'status', 'approvedByName', 'updatedAt'
+                               ])
+                             ) ||
+                             (
+                               request.auth.uid == existing().requestedByUid &&
+                               incoming().status == 'cancelled' &&
+                               incoming().approvedByUid == null &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'status', 'updatedAt'
+                               ])
                              )
-                           ) &&
-                           incoming().status == 'accepted' &&
-                           incoming().approvedByUid == existing().approvedByUid &&
-                           incoming().targetUid == request.auth.uid &&
-                           existsAfter(/databases/$(database)/documents/lists/$(existing().listId)) &&
-                           request.auth.uid in getAfter(/databases/$(database)/documents/lists/$(existing().listId)).data.memberUids &&
-                           incoming().diff(existing()).affectedKeys().hasOnly([
-                             'status', 'targetUid', 'targetDisplayName', 'updatedAt'
-                           ])
+                           )
                          ) ||
-                         // Target declines approved invitation
-                         (
-                           existing().status == 'approved' &&
-                           incoming().status == 'declined' &&
-                           incoming().approvedByUid == existing().approvedByUid &&
-                           incoming().diff(existing()).affectedKeys().hasOnly([
-                             'status', 'updatedAt'
-                           ])
-                         ) ||
-                         // Access requester cancels own pending accessRequest
+                         // Branch 2: Partner two-sided approvals/rejections on link-recipient accessRequests
                          (
                            existing().type == 'accessRequest' &&
-                           existing().status in ['awaiting_partners', 'pending'] &&
-                           request.auth.uid == existing().requestedByUid &&
-                           incoming().status == 'cancelled' &&
-                           incoming().approvedByUid == null &&
-                           incoming().diff(existing()).affectedKeys().hasOnly([
-                             'status', 'updatedAt'
-                           ])
+                           request.auth.uid in existing().partnerUids &&
+                           (
+                             // 1st partner approves -> status becomes 'pending' for 2nd partner
+                             (
+                               existing().status == 'awaiting_partners' &&
+                               incoming().status == 'pending' &&
+                               incoming().approvedByUid == null &&
+                               ('firstApprovedByUid' in incoming()) &&
+                               incoming().firstApprovedByUid == request.auth.uid &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'status', 'firstApprovedByUid', 'firstApprovedByName', 'updatedAt'
+                               ])
+                             ) ||
+                             // Either partner rejects while awaiting_partners
+                             (
+                               existing().status == 'awaiting_partners' &&
+                               incoming().status == 'rejected' &&
+                               incoming().approvedByUid == null &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'status', 'approvedByName', 'updatedAt'
+                               ])
+                             ) ||
+                             // 2nd DISTINCT partner approves -> status becomes 'approved'
+                             (
+                               existing().status == 'pending' &&
+                               ('firstApprovedByUid' in existing()) &&
+                               existing().firstApprovedByUid is string &&
+                               request.auth.uid != existing().firstApprovedByUid &&
+                               incoming().firstApprovedByUid == existing().firstApprovedByUid &&
+                               incoming().status == 'approved' &&
+                               incoming().approvedByUid == request.auth.uid &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'status', 'approvedByUid', 'approvedByName', 'updatedAt'
+                               ])
+                             ) ||
+                             // 2nd DISTINCT partner rejects while pending
+                             (
+                               existing().status == 'pending' &&
+                               ('firstApprovedByUid' in existing()) &&
+                               existing().firstApprovedByUid is string &&
+                               request.auth.uid != existing().firstApprovedByUid &&
+                               incoming().status == 'rejected' &&
+                               incoming().approvedByUid == null &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'status', 'approvedByName', 'updatedAt'
+                               ])
+                             )
+                           )
+                         ) ||
+                         // Branch 3: Solo list owner approves (with role) or rejects a soloAccessRequest alone
+                         (
+                           existing().type == 'soloAccessRequest' &&
+                           existing().status == 'pending' &&
+                           ('ownerUid' in existing()) &&
+                           existing().ownerUid == request.auth.uid &&
+                           (
+                             (
+                               incoming().status == 'approved' &&
+                               incoming().approvedByUid == request.auth.uid &&
+                               ('grantedRole' in incoming()) &&
+                               isValidMemberRole(incoming().grantedRole) &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'status', 'approvedByUid', 'approvedByName', 'grantedRole', 'updatedAt'
+                               ])
+                             ) ||
+                             (
+                               incoming().status == 'rejected' &&
+                               incoming().approvedByUid == null &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'status', 'approvedByName', 'updatedAt'
+                               ])
+                             )
+                           )
+                         ) ||
+                         // Branch 4: Target user accepts/declines an approved invite, or cancels own access request
+                         (
+                           hasVerifiedEmail() &&
+                           existing().targetEmail == request.auth.token.email.lower() &&
+                           (
+                             // Target accepts after required approval(s) & atomically joins list
+                             (
+                               existing().status == 'approved' &&
+                               existing().approvedByUid is string &&
+                               (
+                                 (existing().type == 'addMember' && existing().approvedByUid != existing().requestedByUid) ||
+                                 (
+                                   existing().type == 'accessRequest' &&
+                                   ('firstApprovedByUid' in existing()) &&
+                                   existing().firstApprovedByUid is string &&
+                                   existing().approvedByUid != existing().firstApprovedByUid
+                                 ) ||
+                                 (
+                                   existing().type == 'soloAccessRequest' &&
+                                   ('ownerUid' in existing()) &&
+                                   existing().approvedByUid == existing().ownerUid
+                                 )
+                               ) &&
+                               incoming().status == 'accepted' &&
+                               incoming().approvedByUid == existing().approvedByUid &&
+                               incoming().targetUid == request.auth.uid &&
+                               existsAfter(/databases/$(database)/documents/lists/$(existing().listId)) &&
+                               request.auth.uid in getAfter(/databases/$(database)/documents/lists/$(existing().listId)).data.memberUids &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'status', 'targetUid', 'targetDisplayName', 'updatedAt'
+                               ])
+                             ) ||
+                             // Target declines approved invitation
+                             (
+                               existing().status == 'approved' &&
+                               incoming().status == 'declined' &&
+                               incoming().approvedByUid == existing().approvedByUid &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'status', 'updatedAt'
+                               ])
+                             ) ||
+                             // Access requester cancels own pending accessRequest or soloAccessRequest
+                             (
+                               existing().type in ['accessRequest', 'soloAccessRequest'] &&
+                               existing().status in ['awaiting_partners', 'pending'] &&
+                               request.auth.uid == existing().requestedByUid &&
+                               incoming().status == 'cancelled' &&
+                               incoming().approvedByUid == null &&
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'status', 'updatedAt'
+                               ])
+                             )
+                           )
                          )
                        );
 
@@ -1243,27 +1767,23 @@ service cloud.firestore {
                        isValidNotification(incoming()) &&
                        incoming().actorUid == request.auth.uid &&
                        incoming().read == false &&
-                       exists(/databases/$(database)/documents/lists/$(incoming().listId)) &&
-                       get(/databases/$(database)/documents/lists/$(incoming().listId)).data.coupleId == incoming().coupleId &&
                        (
-                         isCoupleMember(incoming().coupleId) ||
+                         // Partner -> Solo switch notification sent to the other couple partner
                          (
-                           incoming().type in ['item_added', 'item_edited', 'item_completed', 'item_reassigned'] &&
-                           request.auth.uid in get(/databases/$(database)/documents/lists/$(incoming().listId)).data.memberUids &&
+                           incoming().type == 'partner_switched_solo' &&
+                           ('coupleId' in incoming()) &&
+                           incoming().coupleId != null &&
+                           isCoupleMember(incoming().coupleId) &&
                            ('recipientUid' in incoming()) &&
-                           incoming().recipientUid in get(/databases/$(database)/documents/lists/$(incoming().listId)).data.memberUids
+                           incoming().recipientUid in coupleMemberUidsOf(incoming().coupleId) &&
+                           incoming().recipientUid != request.auth.uid
                          ) ||
+                         // List-scoped notifications (Partner lists & Solo lists)
                          (
-                           incoming().type == 'approval_requested' &&
-                           ('approvalId' in incoming()) &&
-                           isValidId(incoming().approvalId) &&
-                           exists(/databases/$(database)/documents/approvals/$(incoming().approvalId)) &&
-                           get(/databases/$(database)/documents/approvals/$(incoming().approvalId)).data.type == 'accessRequest' &&
-                           get(/databases/$(database)/documents/approvals/$(incoming().approvalId)).data.requestedByUid == request.auth.uid &&
-                           get(/databases/$(database)/documents/approvals/$(incoming().approvalId)).data.listId == incoming().listId &&
-                           get(/databases/$(database)/documents/approvals/$(incoming().approvalId)).data.coupleId == incoming().coupleId &&
-                           ('recipientUid' in incoming()) &&
-                           incoming().recipientUid in coupleMemberUidsOf(incoming().coupleId)
+                           ('listId' in incoming()) &&
+                           incoming().listId != null &&
+                           exists(/databases/$(database)/documents/lists/$(incoming().listId)) &&
+                           canCreateListNotification(incoming())
                          )
                        );
 

@@ -84,24 +84,26 @@ fun AuthScreen(
             .fillMaxSize()
             .background(backgroundColor)
             .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(primaryGlow, backgroundColor.copy(alpha = 0f)),
-                        center = Offset(size.width * 0.22f, size.height * 0.24f),
+                if (size.width > 0f && size.height > 0f) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(primaryGlow, backgroundColor.copy(alpha = 0f)),
+                            center = Offset(size.width * 0.22f, size.height * 0.24f),
+                            radius = size.width * 0.65f,
+                        ),
                         radius = size.width * 0.65f,
-                    ),
-                    radius = size.width * 0.65f,
-                    center = Offset(size.width * 0.22f, size.height * 0.24f),
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(tertiaryGlow, backgroundColor.copy(alpha = 0f)),
-                        center = Offset(size.width * 0.80f, size.height * 0.30f),
+                        center = Offset(size.width * 0.22f, size.height * 0.24f),
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(tertiaryGlow, backgroundColor.copy(alpha = 0f)),
+                            center = Offset(size.width * 0.80f, size.height * 0.30f),
+                            radius = size.width * 0.60f,
+                        ),
                         radius = size.width * 0.60f,
-                    ),
-                    radius = size.width * 0.60f,
-                    center = Offset(size.width * 0.80f, size.height * 0.30f),
-                )
+                        center = Offset(size.width * 0.80f, size.height * 0.30f),
+                    )
+                }
             }
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("auth_screen"),

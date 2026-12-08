@@ -17,6 +17,10 @@
             "SKY", "VIOLET", "BERRY", "TERRACOTTA", "SAGE", "SLATE"
           ]
         },
+        "mode": {
+          "type": "string",
+          "enum": ["partner", "solo"]
+        },
         "onboardingCompleted": { "type": "boolean" },
         "coupleId": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -138,7 +142,7 @@
     },
     "ListCategory": {
       "title": "ListCategory",
-      "description": "Category for organizing lists (stored under /couples/{coupleId}/categories or /users/{userId}/categories before pairing).",
+      "description": "Category for organizing lists (stored under /couples/{coupleId}/categories or /users/{userId}/categories before pairing or in Solo mode).",
       "type": "object",
       "properties": {
         "name": { "type": "string" },
@@ -152,7 +156,7 @@
     },
     "SharedList": {
       "title": "SharedList",
-      "description": "Shared or private list stored under /lists/{listId}. Extra collaborators can only join with two-partner approval.",
+      "description": "Shared, private, or Solo list stored under /lists/{listId}. Partner lists (coupleId != null) always require two-partner approval to add extra members. Solo lists (coupleId == null) support instant sharing and editor/viewer roles.",
       "type": "object",
       "properties": {
         "title": { "type": "string" },
@@ -165,7 +169,9 @@
         "memberUids": { "type": "array" },
         "extraMemberUids": { "type": "array" },
         "extraMemberProfiles": { "type": "object" },
+        "memberRoles": { "type": "object" },
         "lastJoinedApprovalId": { "type": "string" },
+        "lastJoinedInviteId": { "type": "string" },
         "notifyOnActivity": { "type": "boolean" },
         "activityNotifyUids": { "type": "array" },
         "archived": { "type": "boolean" },
@@ -178,9 +184,33 @@
         "ownerUid", "memberUids", "archived", "pinned", "createdAt", "updatedAt"
       ]
     },
+    "ListInvite": {
+      "title": "ListInvite",
+      "description": "Instant or pending Solo-mode list invitation stored under /lists/{listId}/invites/{inviteId}. Automatically activates when the invited Google email signs in.",
+      "type": "object",
+      "properties": {
+        "listId": { "type": "string" },
+        "listTitle": { "type": "string" },
+        "listIcon": { "type": "string" },
+        "listColorHex": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "role": { "type": "string", "enum": ["editor", "viewer"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "targetUid": { "type": "string" },
+        "targetDisplayName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "listId", "listTitle", "listIcon", "listColorHex",
+        "ownerUid", "ownerName", "email", "role", "status", "createdAt", "updatedAt"
+      ]
+    },
     "ListItem": {
       "title": "ListItem",
-      "description": "Item inside /lists/{listId}/items/{itemId}, inheriting access from its parent list.",
+      "description": "Item inside /lists/{listId}/items/{itemId}, inheriting access and editor/viewer permissions from its parent list.",
       "type": "object",
       "properties": {
         "title": { "type": "string" },
@@ -242,12 +272,13 @@
     },
     "CollaboratorApproval": {
       "title": "CollaboratorApproval",
-      "description": "Two-sided partner approval request to add an extra collaborator to a shared list (partner-initiated addMember or link-recipient accessRequest).",
+      "description": "Approval request to add an extra collaborator to a shared list: two-sided partner approval (addMember / accessRequest) for partner lists, or single-owner approval (soloAccessRequest) for Solo lists.",
       "type": "object",
       "properties": {
-        "type": { "type": "string", "enum": ["addMember", "accessRequest"] },
+        "type": { "type": "string", "enum": ["addMember", "accessRequest", "soloAccessRequest"] },
         "listId": { "type": "string" },
         "coupleId": { "type": "string" },
+        "ownerUid": { "type": "string" },
         "partnerUids": { "type": "array" },
         "listTitle": { "type": "string" },
         "listIcon": { "type": "string" },
@@ -260,6 +291,7 @@
           "type": "string",
           "enum": ["awaiting_partners", "pending", "approved", "rejected", "accepted", "declined", "cancelled"]
         },
+        "grantedRole": { "type": "string", "enum": ["editor", "viewer"] },
         "firstApprovedByUid": { "type": "string" },
         "firstApprovedByName": { "type": "string" },
         "approvedByUid": { "type": "string" },
@@ -270,7 +302,7 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "type", "listId", "coupleId", "partnerUids", "listTitle", "listIcon",
+        "type", "listId", "partnerUids", "listTitle", "listIcon",
         "listColorHex", "targetEmail", "requestedByUid", "requestedByName",
         "requestedByEmail", "status", "approvedByUid", "createdAt", "updatedAt"
       ]
@@ -283,6 +315,7 @@
         "listId": { "type": "string" },
         "ownerUid": { "type": "string" },
         "ownerFirstName": { "type": "string" },
+        "ownerMode": { "type": "string", "enum": ["partner", "solo"] },
         "coupleId": { "type": "string" },
         "partnerUids": { "type": "array" },
         "listTitle": { "type": "string" },
@@ -298,7 +331,7 @@
     },
     "AppNotification": {
       "title": "AppNotification",
-      "description": "Notification record for collaborator approval requests, decisions, invitations, and removals.",
+      "description": "Notification record for collaborator approval requests, decisions, invitations, removals, role updates, mode switches, and list activity.",
       "type": "object",
       "properties": {
         "type": {
@@ -309,6 +342,10 @@
             "approval_rejected",
             "collaborator_invited",
             "member_removed",
+            "member_role_changed",
+            "solo_member_added",
+            "solo_access_requested",
+            "partner_switched_solo",
             "item_added",
             "item_edited",
             "item_completed",
@@ -321,6 +358,7 @@
         "itemId": { "type": "string" },
         "itemTitle": { "type": "string" },
         "approvalId": { "type": "string" },
+        "memberRole": { "type": "string", "enum": ["editor", "viewer"] },
         "actorUid": { "type": "string" },
         "actorName": { "type": "string" },
         "recipientUid": { "type": "string" },
@@ -331,8 +369,7 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "type", "coupleId", "listId", "listTitle",
-        "actorUid", "actorName", "read", "createdAt", "updatedAt"
+        "type", "listTitle", "actorUid", "actorName", "read", "createdAt", "updatedAt"
       ]
     }
   },
@@ -347,11 +384,11 @@
     },
     "/users/{userId}/prefs/{prefId}": {
       "schema": { "$ref": "#/entities/UserNotificationPrefs" },
-      "description": "Owner-only per-user notification preferences (sound, vibration, quiet hours, default snooze, default reminder offset)."
+      "description": "Owner-only per-user notification preferences."
     },
     "/users/{userId}/categories/{categoryId}": {
       "schema": { "$ref": "#/entities/ListCategory" },
-      "description": "Personal list categories used prior to partner pairing; strictly owner-only."
+      "description": "Personal list categories used in Solo mode or prior to partner pairing; strictly owner-only."
     },
     "/partnerInvites/{inviteId}": {
       "schema": { "$ref": "#/entities/PartnerInvite" },
@@ -367,19 +404,23 @@
     },
     "/lists/{listId}": {
       "schema": { "$ref": "#/entities/SharedList" },
-      "description": "Shared lists readable by memberUids (partners + approved extra collaborators); settings/delete/member removal restricted to partners; private lists strictly owner-only."
+      "description": "Lists with role-based permissions: Partner lists (coupleId != null) always enforce two-partner approval; Solo lists (coupleId == null) support instant owner sharing and editor/viewer roles."
+    },
+    "/lists/{listId}/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/ListInvite" },
+      "description": "Solo-mode list invitations that activate immediately when the invited Google email signs in."
     },
     "/lists/{listId}/items/{itemId}": {
       "schema": { "$ref": "#/entities/ListItem" },
-      "description": "Checklist items readable/writable by all members of the parent list (partners + extra collaborators)."
+      "description": "Checklist items readable by all members and writable by owners, partners, and editors (viewers are strictly read-only)."
     },
     "/lists/{listId}/items/{itemId}/reminders/{reminderId}": {
       "schema": { "$ref": "#/entities/ItemReminder" },
-      "description": "Scheduled reminders for checklist items, readable and writable by members of the parent list."
+      "description": "Scheduled reminders readable by all members and writable by owners, partners, and editors (viewers are strictly read-only)."
     },
     "/approvals/{approvalId}": {
       "schema": { "$ref": "#/entities/CollaboratorApproval" },
-      "description": "Two-sided partner approval requests for adding extra collaborators to shared lists."
+      "description": "Two-sided partner approvals for couple lists and single-owner approvals for Solo share-link access requests."
     },
     "/shareLinks/{listId}": {
       "schema": { "$ref": "#/entities/ShareLinkMetadata" },

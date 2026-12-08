@@ -9,8 +9,8 @@ Android requires every update of **Just Us** (`com.justus.app`) to be signed wit
 Open `app/src/main/java/com/example/updater/UpdaterConfig.kt` and set your repository owner and name:
 
 ```kotlin
-const val GITHUB_OWNER = "your-github-username"
-const val GITHUB_REPO = "just-us"
+const val GITHUB_OWNER = "patricknabil611"
+const val GITHUB_REPO = "Just-Us"
 ```
 
 - **Public repo:** No token is needed.

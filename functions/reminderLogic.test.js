@@ -103,3 +103,40 @@ test("hideContent redacts sensitive reminder and activity notification text", ()
   assert.equal(hiddenActivity.body, "You have a new update");
   assert.equal(hiddenActivity.channelId, "just_us_activity");
 });
+
+test("Solo mode and role change notifications format clearly", () => {
+  const shared = buildNotificationDocText({
+    type: "solo_member_added",
+    actorName: "Maya",
+    listTitle: "Weekend Trip",
+    memberRole: "viewer",
+  });
+  assert.equal(shared.title, "List shared with you");
+  assert.equal(shared.body, 'Maya shared "Weekend Trip" with you (Can view).');
+  assert.equal(shared.channelId, "just_us_approvals");
+
+  const roleChanged = buildNotificationDocText({
+    type: "member_role_changed",
+    actorName: "Maya",
+    listTitle: "Weekend Trip",
+    memberRole: "editor",
+  });
+  assert.equal(roleChanged.title, "List permission updated");
+  assert.equal(roleChanged.body, 'Maya changed your access to "Weekend Trip" (Can edit).');
+
+  const accessReq = buildNotificationDocText({
+    type: "solo_access_requested",
+    actorName: "Alex",
+    targetEmail: "alex@example.com",
+    listTitle: "Weekend Trip",
+  });
+  assert.equal(accessReq.title, "Access requested");
+  assert.equal(accessReq.body, 'Alex (alex@example.com) requested access to "Weekend Trip".');
+
+  const modeSwitched = buildNotificationDocText({
+    type: "partner_switched_solo",
+    actorName: "Sam",
+  });
+  assert.equal(modeSwitched.title, "Mode changed");
+  assert.equal(modeSwitched.body, "Sam switched to Solo mode. Your shared lists are still available.");
+});
